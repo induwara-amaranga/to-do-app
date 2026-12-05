@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:to_do_app/services/google_calendar_service.dart';
 import 'package:to_do_app/services/google_drive_service.dart';
 import 'package:to_do_app/services/google_sign.dart';
+import 'package:to_do_app/services/sync_problem.dart';
 
 /// A client that answers every request with an empty JSON list response.
 http.Client fakeGoogleClient(List<Uri> seen) => MockClient((req) async {
@@ -72,18 +73,18 @@ void main() {
       expect(second.length, 1);
     });
 
-    test('Drive service returns null when signed out', () async {
+    test('Drive service fails clearly when signed out', () async {
       GoogleAuthService.driveApi = null;
-      expect(await GoogleDriveService.createFolder(), isNull);
+      expect(GoogleDriveService.findFolder, throwsA(isA<NotSignedInException>()));
     });
 
     test('Drive service uses a sign-in done after it was first used', () async {
       GoogleAuthService.driveApi = null;
-      expect(await GoogleDriveService.createFolder(), isNull);
+      expect(GoogleDriveService.findFolder, throwsA(isA<NotSignedInException>()));
 
       final seen = <Uri>[];
       GoogleAuthService.driveApi = drive.DriveApi(fakeGoogleClient(seen));
-      await GoogleDriveService.createFolder();
+      expect(await GoogleDriveService.findFolder(), isNull);
       expect(seen, isNotEmpty, reason: 'the new Drive client was used');
     });
 

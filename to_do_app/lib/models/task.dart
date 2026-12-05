@@ -135,6 +135,70 @@ class Task {
               : <int>[],
     );
   }
+
+  /// Plain JSON-safe map (backups). Calendar ids are left out: they belong
+  /// to the device that made them, and sync links replace them.
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'name': name,
+    'completed': completed,
+    'note': note,
+    'dueDate': dueDate,
+    'dueTime': dueTime,
+    'category': category,
+    'priority': priority,
+    'repeatType': repeatType,
+    'reminderAmount': reminderAmount,
+    'reminderType': reminderType,
+    'isStarred': isStarred,
+    'createdAt': createdAt,
+    'subtasks': [for (final s in subtasks) s.toMap()],
+    'source': source,
+    'completedAt': completedAt,
+    'order': order,
+    'rrule': rrule,
+    'seriesStart': seriesStart,
+    'exDates': exDates,
+    'doneDates': doneDates,
+    'updatedAt': updatedAt,
+  };
+
+  /// Reads [toMap]'s output. Returns null for a map with no id or name.
+  static Task? fromMap(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id'];
+    final name = raw['name'];
+    if (id is! String || id.isEmpty || name is! String) return null;
+    String? str(String k) => raw[k] is String ? raw[k] as String : null;
+    List<String> strs(String k) =>
+        raw[k] is List ? (raw[k] as List).whereType<String>().toList() : <String>[];
+    return Task(
+      id: id,
+      name: name,
+      completed: raw['completed'] == true,
+      note: str('note'),
+      dueDate: str('dueDate'),
+      dueTime: str('dueTime'),
+      category: str('category') ?? 'None',
+      priority: str('priority') ?? 'Medium',
+      repeatType: str('repeatType'),
+      reminderAmount: (raw['reminderAmount'] as num?)?.toInt() ?? 0,
+      reminderType: str('reminderType'),
+      isStarred: raw['isStarred'] == true,
+      createdAt: str('createdAt'),
+      subtasks: raw['subtasks'] is List
+          ? (raw['subtasks'] as List).whereType<Map>().map(SubTask.fromMap).toList()
+          : null,
+      source: str('source') ?? 'manual',
+      completedAt: str('completedAt'),
+      order: (raw['order'] as num?)?.toDouble() ?? 0,
+      rrule: str('rrule'),
+      seriesStart: str('seriesStart'),
+      exDates: strs('exDates'),
+      doneDates: strs('doneDates'),
+      updatedAt: str('updatedAt'),
+    );
+  }
 }
 
 class TaskAdapter extends TypeAdapter<Task> {

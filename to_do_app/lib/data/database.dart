@@ -365,6 +365,16 @@ class ToDoDataBase {
     return id;
   }
 
+  /// Daily automatic Google Drive backup (Settings on the sign-in page).
+  bool get autoBackup => _metaBox.get('autoBackup') == true;
+  set autoBackup(bool on) => _metaBox.put('autoBackup', on);
+
+  /// When the last Drive backup finished (UTC), or null if never.
+  DateTime? get lastBackupAt =>
+      DateTime.tryParse((_metaBox.get('lastBackupAt') as String?) ?? '');
+  set lastBackupAt(DateTime? t) =>
+      _metaBox.put('lastBackupAt', t?.toUtc().toIso8601String());
+
   void saveOneWayCalendars() => _metaBox.put(
     'oneWayCalendars',
     [for (final c in oneWayCalendars) c.toMap()],

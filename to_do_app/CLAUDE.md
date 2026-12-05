@@ -151,6 +151,17 @@ Calendar API) and `services/outlook_sign.dart` (MSAL), which call back into
 `AuthProvider` to update state. `CalendarSyncProvider` is unrelated to auth —
 it only tracks sync-in-progress/percentage for the UI spinner.
 
+### Google Drive backup
+
+`DriveBackup` (`services/drive_backup.dart`) uploads a JSON snapshot
+(`BackupCodec` in `data/backup.dart`: tasks + categories only, nothing
+device-specific) to `ToDoListData/todo_backup.json`, updated in place.
+Restore replaces tasks and categories, keeps sync links (calendars follow on
+the next sync; events are matched by task id) and reschedules reminders. It
+still reads the very old `mybox.hive` backups. Optional daily auto-backup runs
+at launch (`db.autoBackup`, `db.lastBackupAt`). Never upload or overwrite
+live Hive files.
+
 ### Notifications
 
 `NotificationService` (`lib/services/notification_service.dart`) builds four

@@ -1,14 +1,17 @@
 //import 'dart:ffi';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:hive/hive.dart';
 import 'package:provider/provider.dart';
 //import 'package:path_provider/path_provider.dart';
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
-import 'package:to_do_app/services/google_drive_service.dart';
+import 'package:intl/intl.dart';
+import 'package:to_do_app/data/backup.dart';
+import 'package:to_do_app/services/drive_backup.dart';
+import 'package:to_do_app/services/notification_service.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
+import 'package:to_do_app/sync/sync_engine.dart';
 import 'package:to_do_app/services/google_sign.dart';
 import 'package:to_do_app/services/sync_problem.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';
@@ -36,8 +39,117 @@ class SignInPage extends StatefulWidget {
 }
 
 class _MyWidgetState extends State<SignInPage> {
-  var isAutoSyncOn = false;
   bool isSignedIn = false;
+  bool _busy = false;
+
+  String _lastBackupText() {
+    final t = widget.db.lastBackupAt;
+    if (t == null) return 'Never';
+    return DateFormat('d MMM yyyy, HH:mm').format(t.toLocal());
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _backup() async {
+    setState(() => _busy = true);
+    final ok = await _runDriveJob(() => DriveBackup.backupNow(widget.db));
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) _snack('Backup finished.');
+  }
+
+  Future<void> _setAutoBackup(bool on) async {
+    widget.db.autoBackup = on;
+    setState(() {});
+    if (on) await _backup(); // a first backup now, then daily
+  }
+
+  Future<void> _restore() async {
+    setState(() => _busy = true);
+    BackupData? data;
+    final ok = await _runDriveJob(() async => data = await DriveBackup.fetch());
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) return;
+    final backup = data;
+    if (backup == null) {
+      _snack('No backup found on Google Drive for this account.');
+      return;
+    }
+
+    final when = backup.exportedAt == null
+        ? ''
+        : ' from ${DateFormat('d MMM yyyy, HH:mm').format(backup.exportedAt!.toLocal())}';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore backup?'),
+        content: Text(
+          'The backup$when has ${backup.tasks.length} tasks. It replaces the '
+          '${widget.db.toDoList.length} tasks on this phone. Tasks added since the '
+          'backup are removed, also from your synced calendars.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Restore')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      final cancel = await BackupCodec.restore(widget.db, backup);
+      for (final id in cancel) {
+        await NotificationService.cancelNotification(id);
+      }
+      await _scheduleReminders();
+      SyncEngine.requestSoon(delay: Duration.zero);
+      widget.onImported();
+      _snack('Restored ${widget.db.toDoList.length} tasks.');
+    } catch (e) {
+      debugPrint('Restore failed: $e');
+      _snack("Couldn't restore the backup: $e");
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Reminders of restored tasks are scheduled again on this phone.
+  Future<void> _scheduleReminders() async {
+    final db = widget.db;
+    for (var i = 0; i < db.toDoList.length; i++) {
+      final t = db.toDoList[i];
+      if (t.completed ||
+          t.reminderAmount < 0 ||
+          t.reminderType == null ||
+          t.reminderType == 'none' ||
+          t.dueDate == null ||
+          !mounted) {
+        continue;
+      }
+      await NotificationService.scheduleInitialRemainderForTask(
+        t.id,
+        context,
+        {
+          'dueDate': t.dueDate,
+          'dueTime': t.dueTime,
+          'taskName': t.name,
+          'taskPriority': t.priority,
+          'remainderType': t.reminderType,
+          'remainderAmount': t.reminderAmount,
+          'repeatType': RepeatSeries.reminderRepeatType(t),
+        },
+        db,
+        i,
+      );
+    }
+  }
   @override
   void initState() {
     super.initState();
@@ -223,32 +335,7 @@ class _MyWidgetState extends State<SignInPage> {
             // ),
             SizedBox(height: 40),
             ElevatedButton(
-              onPressed: () async {
-                //String boxName = "mybox";
-
-                // // 1. Close the box if it's open
-                // if (Hive.isBoxOpen(boxName)) {
-                //   await Hive.box(boxName).close();
-                // }
-
-                final hiveFile = File(widget.filePath!);
-
-                final ok = await _runDriveJob(() async {
-                  // 2. Create/Get folder on Drive
-                  final folderId = await GoogleDriveService.createFolder();
-                  if (folderId == null) throw const NotSignedInException();
-
-                  // 5. Upload local file to Drive (overwrite if necessary)
-                  await GoogleDriveService.uploadFileToFolder(
-                    hiveFile,
-                    folderId,
-                  );
-                });
-                if (!ok || !context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Backup finished.')),
-                );
-              },
+              onPressed: _busy ? null : _backup,
 
               style: ElevatedButton.styleFrom(
                 backgroundColor: context.appColors.accent,
@@ -267,43 +354,7 @@ class _MyWidgetState extends State<SignInPage> {
 
             SizedBox(height: 14),
             ElevatedButton(
-              onPressed: () async {
-                String boxName = "mybox";
-
-                // 1. Close the box if it's open
-                if (Hive.isBoxOpen(boxName)) {
-                  await Hive.box(boxName).close();
-                }
-
-                bool ok;
-                try {
-                  ok = await _runDriveJob(() async {
-                    // 2. Create/Get folder on Drive
-                    final folderId = await GoogleDriveService.createFolder();
-                    if (folderId == null) throw const NotSignedInException();
-
-                    // 3. Get file ID in that folder
-                    String? fileId = await GoogleDriveService.getFileId(
-                      folderId,
-                    );
-
-                    // 4. Download file if exists (await is important!)
-                    if (fileId != null) {
-                      await GoogleDriveService.downloadFile(
-                        fileId,
-                        widget.filePath!,
-                      );
-                    }
-                  });
-                } finally {
-                  // 6. Reopen the box even when the download failed, so the
-                  // app is never left with a closed box.
-                  await Hive.openBox(boxName);
-                }
-
-                // 7. Load or initialize data
-                if (ok) widget.onImported();
-              },
+              onPressed: _busy ? null : _restore,
 
               style: ElevatedButton.styleFrom(
                 backgroundColor: context.appColors.accent,
@@ -337,7 +388,7 @@ class _MyWidgetState extends State<SignInPage> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Backup and Sync Your Tasks Seamlessly across Devices',
+                        'Backs up your tasks to Google Drive once a day, when the app opens',
                         style: TextStyle(
                           fontSize: 14,
                           color: context.appColors.muted,
@@ -348,10 +399,8 @@ class _MyWidgetState extends State<SignInPage> {
                   ),
                 ),
                 AppToggle(
-                  value: isAutoSyncOn,
-                  onChanged: (value) {
-                    setState(() => isAutoSyncOn = value);
-                  },
+                  value: widget.db.autoBackup,
+                  onChanged: _busy ? null : _setAutoBackup,
                 ),
               ],
             ),
@@ -362,12 +411,12 @@ class _MyWidgetState extends State<SignInPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Sync History',
+                    'Last backup',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   SizedBox(height: 8),
                   Text(
-                    'Last synced: Never',
+                    _lastBackupText(),
                     style: TextStyle(
                       fontSize: 14,
                       color: context.appColors.muted,

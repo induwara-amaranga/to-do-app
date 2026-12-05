@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:to_do_app/components/sync_tile.dart';
 import 'package:to_do_app/models/calendar_event.dart';
@@ -18,6 +19,7 @@ import 'package:to_do_app/providers/grouping_provider.dart';
 import 'package:to_do_app/providers/sorting_provider.dart';
 import 'package:to_do_app/providers/searching_provider.dart';
 import 'package:to_do_app/services/cordinate_calendars.dart';
+import 'package:to_do_app/services/drive_backup.dart';
 import 'package:to_do_app/services/sync_problem.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';
 import 'package:to_do_app/services/google_calendar_service.dart';
@@ -521,6 +523,8 @@ class _TaskPageState extends State<TaskPage>
       if (removed > 0 && mounted) _tasksChanged();
 
       await importViewOnly();
+      // Daily Google Drive backup, when switched on (never blocks or throws).
+      if (widget.updateMissedTasks) unawaited(DriveBackup.autoBackupIfDue(db));
     });
   }
 
