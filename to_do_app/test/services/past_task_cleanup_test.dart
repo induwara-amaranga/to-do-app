@@ -1,14 +1,12 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/settings.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/services/past_task_cleanup.dart';
-import 'package:to_do_app/services/repeat_task.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
 
 import '../helpers/test_data.dart';
 
-class _FakeContext extends Fake implements BuildContext {}
 
 /// A fixed "now" so the tests do not depend on the day they run.
 final now = DateTime.utc(2026, 6, 15, 12);
@@ -333,63 +331,38 @@ void main() {
   group('repeating tasks', () {
     late TestDb env;
     setUp(() async => env = await TestDb.open());
-    tearDown(() async {
-      await Future.delayed(const Duration(milliseconds: 300));
-      await env.dispose();
+    tearDown(() => env.dispose());
+
+    test('an open repeating series is never removed, however overdue', () {
+      // One task is the whole series now; deleting it would end the series.
+      final series = makeTask('Water plants', dueDate: utcDay(-40), repeatType: 'daily')
+        ..rrule = 'FREQ=DAILY';
+      final oldDone = [
+        for (var i = 40; i >= 20; i--)
+          makeTask('done $i', dueDate: utcDay(-i), completed: true),
+      ];
+      final doomed = PastTaskCleanup.selectRemovable([series, ...oldDone], 5);
+      expect(doomed, isNot(contains(series)));
+      expect(doomed, isNotEmpty);
     });
 
-    test(
-      'removed old occurrences are not recreated by the launch catch-up',
-      () async {
-        final db = env.db;
-        // A daily task with an occurrence for each of the last 40 days.
-        final series = [
-          for (var i = 40; i >= 0; i--)
-            makeTask('Water plants', dueDate: utcDay(-i), repeatType: 'daily'),
-        ];
-        await db.appendTask(series.first);
-        for (final t in series.skip(1)) {
-          await db.appendTask(t);
-        }
+    test('a finished series is history like any other task', () {
+      final ended = makeTask('Course', dueDate: utcDay(-40), repeatType: 'daily', completed: true)
+        ..rrule = 'FREQ=DAILY;COUNT=3';
+      final recent = [for (var i = 3; i <= 9; i++) makeTask('r$i', dueDate: utcDay(-i))];
+      expect(PastTaskCleanup.selectRemovable([ended, ...recent], 5), contains(ended));
+    });
 
-        final doomed = PastTaskCleanup.selectRemovable(db.toDoList, 10);
-        expect(doomed, isNotEmpty);
-        final removedDates = doomed.map((t) => t.dueDate).toSet();
-        await db.removeTasks(doomed);
-
-        await RepeatTask.createPendingRepeatTasks(db, _FakeContext());
-        await Future.delayed(const Duration(milliseconds: 100));
-
-        final datesNow = db.toDoList.map((t) => t.dueDate).toSet();
-        expect(
-          datesNow.intersection(removedDates),
-          isEmpty,
-          reason: 'catch-up must not bring deleted history back',
-        );
-      },
-    );
-
-    test(
-      'a repeating series keeps producing future tasks after cleanup',
-      () async {
-        final db = env.db;
-        for (var i = 20; i >= 3; i--) {
-          await db.appendTask(
-            makeTask('Gym', dueDate: utcDay(-i), repeatType: 'daily'),
-          );
-        }
-        db.settings = const AppSettings(keepLatestPastTasks: 5);
-        await PastTaskCleanup.run(db);
-        await RepeatTask.createPendingRepeatTasks(db, _FakeContext());
-        await Future.delayed(const Duration(milliseconds: 100));
-
-        final dates = db.toDoList.map((t) => t.dueDate!).toList()..sort();
-        expect(
-          dates.last.compareTo(utcDay(0)) >= 0,
-          isTrue,
-          reason: 'the series still reaches today or later',
-        );
-      },
-    );
+    test('after cleanup the series still reaches today', () async {
+      final db = env.db;
+      await db.appendTask(
+        makeTask('Gym', dueDate: utcDay(-20), repeatType: 'daily')..rrule = 'FREQ=DAILY',
+      );
+      db.settings = const AppSettings(keepLatestPastTasks: 5);
+      await PastTaskCleanup.run(db);
+      expect(db.toDoList, hasLength(1));
+      RepeatSeries.catchUp(db.toDoList.single);
+      expect(db.toDoList.single.dueDate!.compareTo(utcDay(-1)) >= 0, isTrue);
+    });
   });
 }

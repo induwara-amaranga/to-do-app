@@ -1,6 +1,7 @@
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/services/notification_service.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
 
 /// Automatic removal of old past tasks (Settings > Preferences).
 ///
@@ -53,6 +54,8 @@ class PastTaskCleanup {
 
     final past = <({Task task, DateTime due, int pos})>[];
     for (var i = 0; i < tasks.length; i++) {
+      // An open repeating task is the whole series, however overdue.
+      if (!tasks[i].completed && RepeatSeries.isRepeating(tasks[i])) continue;
       final due = _due(tasks[i]);
       if (due != null && due.isBefore(cutoff)) {
         past.add((task: tasks[i], due: due, pos: i));

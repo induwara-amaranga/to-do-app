@@ -31,7 +31,11 @@ import 'package:to_do_app/services/outlook_calendar_service.dart';
 import 'package:to_do_app/services/outlook_sign.dart';
 import 'package:to_do_app/services/app_startup.dart';
 import 'package:to_do_app/services/past_task_cleanup.dart';
-import 'package:to_do_app/services/repeat_task.dart';
+import 'package:to_do_app/components/repeat_scope_dialog.dart';
+import 'package:to_do_app/sync/recurrence.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
+import 'package:to_do_app/sync/sync_engine.dart';
+import 'package:to_do_app/sync/sync_models.dart';
 import 'package:to_do_app/services/search_tasks.dart';
 import 'package:to_do_app/services/sort_tasks_service.dart';
 import 'package:to_do_app/models/sorting_mode.dart';
@@ -200,30 +204,91 @@ class _TaskPageState extends State<TaskPage>
   }
 
   void checkBoxChanged(bool? value, int index) async {
-    if (value != null) {
-      db.toDoList[index].completedAt =
-          value ? DateTime.now().toUtc().toString() : "none";
-    }
-    final bool spawnsRepeat =
-        value == true && db.toDoList[index].repeatType != "none";
-    db.toDoList[index].completed = !db.toDoList[index].completed;
-    _tasksChanged();
-
-    // A toggle touches exactly one record — write only that one. Done before
-    // the repeat handling below because that has several early-return paths
-    // that never reach a save of their own.
-    await db.saveTaskAt(index);
-
-    if (spawnsRepeat && mounted) {
-      // Appends the next occurrence and persists the list when it does.
-      await RepeatTask.createNextRepeatTask(context, index, db);
+    final task = db.toDoList[index];
+    if (value == true && RepeatSeries.isRepeating(task) && !task.completed) {
+      // A repeating task is one series: tick off this occurrence and roll
+      // the same task forward. No copy is made.
+      final moved = RepeatSeries.completeOccurrence(task);
+      _tasksChanged();
+      await db.saveTaskAt(index);
+      if (moved) await _rescheduleReminders(task);
       if (!mounted) return;
       _tasksChanged();
+      // Per-occurrence "done" stays in the app; only the end of a series
+      // changes the calendars.
+      SyncEngine.requestSoon();
+      return;
     }
+    if (value != null) {
+      task.completedAt = value ? DateTime.now().toUtc().toString() : "none";
+    }
+    task.completed = !task.completed;
+    _tasksChanged();
+    // A toggle touches exactly one record — write only that one.
+    await db.saveTaskAt(index);
+    SyncEngine.requestSoon();
+  }
+
+  /// Cancels [task]'s reminders and schedules them for its current due date
+  /// (after a repeating task rolled forward or a calendar moved it).
+  Future<void> _rescheduleReminders(Task task) async {
+    for (final id in task.notificationIds) {
+      await NotificationService.cancelNotification(id);
+    }
+    task.notificationIds = [];
+    if (task.completed ||
+        task.reminderAmount < 0 ||
+        task.reminderType == null ||
+        task.reminderType == "none" ||
+        !mounted) {
+      return;
+    }
+    final index = db.toDoList.indexOf(task);
+    if (index < 0) return;
+    await NotificationService.scheduleInitialRemainderForTask(
+      task.id,
+      context,
+      {
+        'dueDate': task.dueDate,
+        'dueTime': task.dueTime,
+        'taskName': task.name,
+        'taskPriority': task.priority,
+        'remainderType': task.reminderType,
+        'remainderAmount': task.reminderAmount,
+        'repeatType': RepeatSeries.reminderRepeatType(task),
+      },
+      db,
+      index,
+    );
+  }
+
+  /// Applies the repeat choice from the task sheet to [task]: an explicit
+  /// rule ('rrule') or one of the simple repeat types. Returns true if the
+  /// series itself changed (rule or date), so its anchor moves.
+  bool _applyRepeat(Task task, Map<String, dynamic> details, {required bool dateChanged}) {
+    final custom = RRule.tryParse(details['rrule'] as String?);
+    final rule = custom ?? RRule.fromRepeatType(details['repeatType'] as String?);
+    final oldRule = RepeatSeries.ruleOf(task)?.toString();
+    if (rule == null) {
+      task.rrule = null;
+      task.seriesStart = null;
+      task.exDates = [];
+      task.repeatType = 'none';
+      return oldRule != null;
+    }
+    task.rrule = rule.toString();
+    task.repeatType = rule.repeatType;
+    final changed = oldRule != rule.toString() || dateChanged || task.seriesStart == null;
+    if (changed) {
+      // The series now starts at the date shown in the sheet.
+      final due = RepeatSeries.dueUtc(task);
+      task.seriesStart = due == null ? null : RepeatSeries.isoMinute(due);
+      task.exDates = [];
+    }
+    return changed;
   }
 
   void saveNewTask(Map<String, dynamic> taskDetails) async {
-    final selectedRepeatType = taskDetails['repeatType'];
     final selectedRemainderAmount = taskDetails['remainderAmount'];
     final String id = uuid.v4();
     final List<Map<String, dynamic>> subTaskMaps =
@@ -252,24 +317,26 @@ class _TaskPageState extends State<TaskPage>
       completedAt: "none",
       notificationIds: [],
     );
+    _applyRepeat(task, taskDetails, dateChanged: true);
     // Appends one record to the box instead of rewriting it.
     await db.appendTask(task);
     if (mounted) _tasksChanged();
+    // A reminder is scheduled whenever one is set. (This used to check the
+    // repeat type instead, so reminders on one-off tasks were never
+    // scheduled and the permission prompt never appeared for them.)
     if (selectedRemainderAmount >= 0 &&
-        selectedRepeatType != "none" &&
+        taskDetails['remainderType'] != "none" &&
         mounted) {
       await NotificationService.scheduleInitialRemainderForTask(
         id,
         context,
-        taskDetails,
+        {...taskDetails, 'repeatType': RepeatSeries.reminderRepeatType(task)},
         db,
-        db.toDoList.length - 1,
+        db.toDoList.indexOf(task),
       );
     }
     await CordinateCalendars.addUpdateTaskToCalendars(db, task);
     if (mounted) _tasksChanged();
-    // Re-save the one record: the calendar fan-out fills in remoteEventIds.
-    await db.saveTaskAt(db.toDoList.indexOf(task));
     _taskNameController.clear();
     _taskNoteController.clear();
     _remainderAmountController.clear();
@@ -282,8 +349,32 @@ class _TaskPageState extends State<TaskPage>
   final Map<String, Task> _pendingDeletes = {};
 
   void deleteTask(int index) async {
+    if (index < 0 || index >= db.toDoList.length) return;
+    final target = db.toDoList[index];
+    if (RepeatSeries.isRepeating(target) && !target.completed) {
+      final scope = await showRepeatScopeDialog(context, verb: 'Delete');
+      if (scope == null || !mounted) return;
+      if (scope == RepeatScope.thisOccurrence) {
+        RepeatSeries.skipOccurrence(target);
+      } else if (scope == RepeatScope.thisAndFollowing) {
+        final due = RepeatSeries.dueUtc(target);
+        if (due != null) RepeatSeries.endBefore(target, RepeatSeries.toWall(due));
+      }
+      if (scope != RepeatScope.all) {
+        _tasksChanged();
+        await db.saveTaskAt(db.toDoList.indexOf(target));
+        await _rescheduleReminders(target);
+        if (mounted) _tasksChanged();
+        SyncEngine.requestSoon();
+        return;
+      }
+    }
+    index = db.toDoList.indexOf(target);
+    if (index < 0) return;
     final deletedTask = db.toDoList[index];
     _pendingDeletes[deletedTask.id] = deletedTask;
+    // Keeps the sync engine off its calendar events until Undo has expired.
+    db.pendingDeleteIds.add(deletedTask.id);
 
     // Deletes one record from the box rather than rewriting all of them.
     await db.removeTaskAt(index);
@@ -316,6 +407,7 @@ class _TaskPageState extends State<TaskPage>
     // Already purged (e.g. the app was backgrounded mid-window) — its
     // reminders and events are gone, so don't resurrect a half-task.
     if (_pendingDeletes.remove(task.id) == null) return;
+    db.pendingDeleteIds.remove(task.id);
     if (!mounted) return;
     // Other deletes may have shortened the list since; insertTaskAt clamps.
     // The list changes immediately; the box write is a single record.
@@ -337,6 +429,9 @@ class _TaskPageState extends State<TaskPage>
     final String id = uuid.v4();
     {
       final task = db.toDoList[index];
+      final dateChanged =
+          task.dueDate != taskDetails['dueDate'] ||
+          task.dueTime != taskDetails['dueTime'];
       task.name = taskDetails['taskName'];
       task.note = taskDetails['taskNote'];
       task.dueDate = taskDetails['dueDate'];
@@ -351,17 +446,23 @@ class _TaskPageState extends State<TaskPage>
       final List<Map<String, dynamic>> subTaskMaps =
           (taskDetails['subTasks'] as List<Map<String, dynamic>>?) ?? [];
       task.subtasks = subTaskMaps.map(SubTask.fromMap).toList();
+      // Editing a repeating task edits the whole series.
+      _applyRepeat(task, taskDetails, dateChanged: dateChanged);
     }
     _tasksChanged();
     for (int id in db.toDoList[index].notificationIds) {
       await NotificationService.cancelNotification(id);
     }
     if (taskDetails['remainderAmount'] >= 0 &&
-        taskDetails['remainderType'] != "none") {
+        taskDetails['remainderType'] != "none" &&
+        mounted) {
       await NotificationService.scheduleInitialRemainderForTask(
         id,
         context,
-        taskDetails,
+        {
+          ...taskDetails,
+          'repeatType': RepeatSeries.reminderRepeatType(db.toDoList[index]),
+        },
         db,
         index,
       );
@@ -399,9 +500,20 @@ class _TaskPageState extends State<TaskPage>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Safe to use context and show dialogs here
       if (widget.updateMissedTasks) {
-        final before = db.toDoList.length;
-        await RepeatTask.createPendingRepeatTasks(db, context);
-        if (db.toDoList.length != before && mounted) _tasksChanged();
+        // Repeating tasks still on a past day move to today's (or the next)
+        // occurrence; missed ones stay visible in their history.
+        final moved = <Task>[];
+        for (final t in db.toDoList) {
+          if (RepeatSeries.catchUp(t)) moved.add(t);
+        }
+        if (moved.isNotEmpty) {
+          await db.saveTasksAt(moved.map(db.toDoList.indexOf));
+          for (final t in moved) {
+            if (!mounted) break;
+            await _rescheduleReminders(t);
+          }
+          if (mounted) _tasksChanged();
+        }
       }
       // Apply the "remove past tasks" preference once the catch-up has made
       // sure every repeating series has its next occurrence.
@@ -1024,9 +1136,11 @@ class _TaskPageState extends State<TaskPage>
               : null,
       taskCategory: task.category,
       taskPriority: task.priority,
-      repeatType: task.repeatType!,
+      repeatType: task.repeatType ?? 'none',
+      repeatInfo: RepeatInfo.of(task),
+      rrule: task.rrule,
       remainderAmount: task.reminderAmount,
-      remainderType: task.reminderType!,
+      remainderType: task.reminderType ?? 'none',
       onChanged: (index, value) => checkBoxChanged(value, index),
       deleteFunction: (context) => deleteTask(db.toDoList.indexOf(task)),
       onEdit: (index, taskDetails) => editTask(index, taskDetails),
@@ -1050,10 +1164,12 @@ class _TaskPageState extends State<TaskPage>
   }
 
   Widget _buildTodayCalendarEvents() {
+    // Events that are the app's own tasks are never shown a second time.
+    db.refreshLinkedIds();
     final todayCalEvents = [
-      ...db.localCalTasks.where(_isCalEventForToday),
-      ...db.googleCalTasks.where(_isCalEventForToday),
-      ...db.outlookCalTasks.where(_isCalEventForToday),
+      ...db.localCalTasks.where(db.isForeignEvent).where(_isCalEventForToday),
+      ...db.googleCalTasks.where(db.isForeignEvent).where(_isCalEventForToday),
+      ...db.outlookCalTasks.where(db.isForeignEvent).where(_isCalEventForToday),
     ];
     final collapsed = db.settings.calendarEventsCollapsed;
     return Column(
@@ -1394,51 +1510,69 @@ class _TaskPageState extends State<TaskPage>
     }
     if (clearedAny && mounted) _tasksChanged();
 
-    // One job per linked provider. They touch separate lists and boxes, so
-    // they run together: the sync takes as long as the slowest provider, and
-    // there are no artificial delays between them.
+    final anyLinked = localCalendarId != "none" ||
+        outlookCalendarId != "none" ||
+        googleCalendarId != "none" ||
+        db.viewOnlyCalendars.values.any((v) => v.isNotEmpty) ||
+        db.oneWayCalendars.isNotEmpty;
+    if (!anyLinked) return;
+
+    final problems = <SyncProblem>[];
+    // Error keys are provider keys, or one-way keys like "up:google:<id>".
+    SyncService? serviceOf(String key) => switch (OneWayCalendar.providerOf(key)) {
+      'google' => SyncService.googleCalendar,
+      'outlook' => SyncService.outlookCalendar,
+      _ => null,
+    };
+
+    syncProvider.startSync();
+    // 1. Two-way sync of the tasks with every linked ToDoList calendar.
+    final report = await SyncEngine.syncNow();
+    syncProvider.updateProgress(0.5);
+    for (final e in report.errors.entries) {
+      final service = serviceOf(e.key);
+      if (service != null) problems.add(SyncProblem.classify(e.value, service));
+    }
+
+    // 2. Refresh the calendars that are only shown, not synced. They touch
+    //    separate lists and boxes, so they run together.
+    final failed = report.errors.keys.toSet();
     final jobs = <(SyncService?, Future<void> Function())>[
-      if (localCalendarId != "none")
-        (null, () => LocalCalendarService.syncTasksFromCalendar(db)),
-      if (outlookCalendarId != "none")
+      if (db.viewOnlyCalendars["local"]!.isNotEmpty || db.localCalTasks.isNotEmpty)
+        (null, () => LocalCalendarService.refreshViewOnlyCalendars(db)),
+      if ((db.viewOnlyCalendars["outlook"]!.isNotEmpty || db.outlookCalTasks.isNotEmpty) &&
+          !failed.contains('outlook'))
         (
           SyncService.outlookCalendar,
           () async {
             await OutlookAuthService.acquireTokenSilently();
-            // A refused token (expired sign-in) surfaces from the first call.
-            await OutlookCalendarService.syncTasksFromCalendar(db);
+            await OutlookCalendarService.refreshViewOnlyCalendars(db);
           },
         ),
-      if (googleCalendarId != "none")
+      if ((db.viewOnlyCalendars["google"]!.isNotEmpty || db.googleCalTasks.isNotEmpty) &&
+          !failed.contains('google'))
         (
           SyncService.googleCalendar,
           () async {
             if (!await GoogleAuthService.ensureApisReady()) {
               throw GoogleAuthService.lastError ?? const NotSignedInException();
             }
-            await GoogleCalendarService.syncTasksFromCalendars(db);
+            await GoogleCalendarService.refreshViewOnlyCalendars(db);
           },
         ),
     ];
-    if (jobs.isEmpty) return;
-
-    syncProvider.startSync();
-    var finished = 0;
-    final problems = <SyncProblem>[];
     await Future.wait([
       for (final (service, job) in jobs)
         () async {
           try {
             await job();
           } catch (e) {
-            // One provider failing (offline, signed out) must not stop the
-            // others; its cached events are kept. It is reported below.
+            // One provider failing must not stop the others; its cached
+            // events are kept.
             if (service != null) {
               problems.add(SyncProblem.classify(e, service));
             }
           }
-          finished++;
-          syncProvider.updateProgress(finished / jobs.length);
         }(),
     ]);
     syncProvider.finishSync();

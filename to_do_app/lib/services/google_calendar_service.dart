@@ -202,14 +202,24 @@ class GoogleCalendarService {
   static Future<List<gcal.Event>> getEvents(String calendarId) async {
     _requireInit();
     final now = DateTime.now();
-    final result = await _calendarApi!.events.list(
-      calendarId,
-      timeMin: now.subtract(const Duration(days: 60)).toUtc(),
-      timeMax: now.add(const Duration(days: 60)).toUtc(),
-      singleEvents: true,
-      orderBy: 'startTime',
-    );
-    return result.items ?? [];
+    final out = <gcal.Event>[];
+    String? page;
+    // Every page: a window with daily series expanded easily passes the
+    // default page size of 250, which silently dropped the latest events.
+    do {
+      final result = await _calendarApi!.events.list(
+        calendarId,
+        timeMin: now.subtract(const Duration(days: 60)).toUtc(),
+        timeMax: now.add(const Duration(days: 60)).toUtc(),
+        singleEvents: true,
+        orderBy: 'startTime',
+        maxResults: 2500,
+        pageToken: page,
+      );
+      out.addAll(result.items ?? const []);
+      page = result.nextPageToken;
+    } while (page != null);
+    return out;
   }
 
   /// Add or update a Google Calendar event from a google task
@@ -354,6 +364,7 @@ class GoogleCalendarService {
     List<dynamic>? events,
     ToDoDataBase db, {
     bool replace = false,
+    String? calendarId,
   }) async {
     if (replace && events != null) db.googleCalTasks.clear();
     if (events == null || events.isEmpty) {
@@ -378,7 +389,10 @@ class GoogleCalendarService {
       final dueTime = parts.length > 1 ? parts[1].split('.')[0] : '00:00:00';
 
       // Safe access for calendarId and eventId
-      final calendarId = event.organizer?.email ?? 'unknown_calendar';
+      // The calendar it was read from (the organizer's address is someone
+      // else's for invitations, which broke matching).
+      final calId =
+          calendarId ?? event.organizer?.email ?? 'unknown_calendar';
       final eventId =
           event.id ?? _uuid.v4(); // fallback to uuid if event.id missing
 
@@ -395,14 +409,14 @@ class GoogleCalendarService {
         'isStarred': false,
         'createdAt': DateTime.now().toUtc().toString(),
         'subTasks': [],
-        'calendarId': calendarId,
+        'calendarId': calId,
         'eventId': eventId,
       };
 
       // Check if event already exists in DB
       final existingIndex = db.googleCalTasks.indexWhere(
         (task) =>
-            task.calendarId == calendarId && task.remoteEventId == event.id,
+            task.calendarId == calId && task.remoteEventId == event.id,
       );
 
       if (existingIndex != -1) {
@@ -525,27 +539,24 @@ class GoogleCalendarService {
       ..timeZone = entry.timeZone ?? 'UTC';
   }
 
-  static Future<void> syncTasksToCalendar(
-    ToDoDataBase db,
-    String calendarID,
-  ) async {
-    //final calendar = await ensureToDoListCalendar();
-    final tasksToSync = List<Task>.from(db.toDoList);
-    for (var task in tasksToSync) {
-      if (task.source == "repeat") continue;
-      try {
-        await addOrUpdateEvent(calendarID, task);
-      } catch (_) {}
-    }
-  }
 
-  static Future<void> syncTasksFromCalendars(ToDoDataBase db) async {
-    final calID = db.syncToCalendars["google"];
-    //db.googleCalTasks.removeWhere((t) => t[14] == calID);
-    List<dynamic> events = await getEvents(calID);
-    try {
-      await importViewOnlyEventsToDB(events, db, replace: true);
-    } catch (_) {}
+
+  /// Refreshes the cache of every view-only Google calendar. The ToDoList
+  /// calendar is not among them: its events are the app's own tasks, kept
+  /// in step by the sync engine and never shown a second time. All fetches
+  /// finish before the cache is replaced, so a failure keeps the old one.
+  static Future<void> refreshViewOnlyCalendars(ToDoDataBase db) async {
+    final syncCal = db.syncToCalendars["google"];
+    final ids = db.viewOnlyCalendars["google"]!.where((c) => c != syncCal).toList();
+    final fetched = <(String, List<gcal.Event>)>[];
+    for (final id in ids) {
+      fetched.add((id, await getEvents(id)));
+    }
+    db.googleCalTasks.clear();
+    for (final (id, events) in fetched) {
+      await importViewOnlyEventsToDB(events, db, calendarId: id);
+    }
+    await db.saveGoogleCalTasks();
   }
 
   static List<String>? _buildRecurrenceRule(String? repeatType) {

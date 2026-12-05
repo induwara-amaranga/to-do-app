@@ -1,3 +1,4 @@
+import 'package:to_do_app/sync/sync_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';
 import 'package:to_do_app/services/sync_problem.dart';
@@ -137,14 +138,19 @@ class _GoogleCalendarSyncPageState extends State<GoogleCalendarSyncPage> {
       final selectedSyncCalendars = await _getSelectedCalendars(syncCalendars);
 
       for (var cal in selectedSyncCalendars) {
-        // Mark calendar as synced
+        // The ToDoList calendar holds the app's own tasks: showing it as
+        // well would list every task twice.
+        if (cal.id == widget.db.syncToCalendars["google"]) continue;
         widget.db.viewOnlyCalendars["google"]!.add(cal.id!);
 
-        // Fetch events from this calendar
         final events = await GoogleCalendarService.getEvents(cal.id!);
-
-        await GoogleCalendarService.importViewOnlyEventsToDB(events, widget.db);
+        await GoogleCalendarService.importViewOnlyEventsToDB(
+          events,
+          widget.db,
+          calendarId: cal.id,
+        );
       }
+      widget.db.saveViewOnlyCalendars();
       if (!mounted) return;
       context.read<CalendarSyncProvider>().notify();
     } catch (e) {
@@ -167,11 +173,13 @@ class _GoogleCalendarSyncPageState extends State<GoogleCalendarSyncPage> {
           calendars,
         );
         widget.db.syncToCalendars["google"] = toDoCalendar!.id;
-        await GoogleCalendarService.syncTasksToCalendar(
-          widget.db,
-          toDoCalendar.id.toString(),
-        );
-        await GoogleCalendarService.syncTasksFromCalendars(widget.db);
+        widget.db.saveSyncToCalendars();
+        // Two-way sync: events already in the calendar are matched to tasks
+        // (by the task id stored in them), so turning sync on twice never
+        // duplicates anything.
+        final report = await SyncEngine.syncNow(only: {'google'});
+        final error = report.errors['google'];
+        if (error != null) throw error;
       } catch (e) {
         // Leave sync switched off so the toggle matches what is really set up.
         widget.db.syncToCalendars["google"] = "none";
@@ -186,6 +194,11 @@ class _GoogleCalendarSyncPageState extends State<GoogleCalendarSyncPage> {
       }
     } else {
       widget.db.syncToCalendars["google"] = "none";
+      await widget.db.removeLinksFor('google');
+      widget.db.googleCalTasks.removeWhere(
+        (e) => !widget.db.viewOnlyCalendars["google"]!.contains(e.calendarId),
+      );
+      await widget.db.saveGoogleCalTasks();
     }
     // Sync settings plus the tasks (pushing to the calendar records event ids
     // on them). The calendar boxes were already saved by the import itself.

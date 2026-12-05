@@ -4,9 +4,12 @@ import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/settings.dart';
 import 'package:to_do_app/models/sub_task.dart';
 import 'package:to_do_app/models/task.dart';
+import 'package:to_do_app/sync/recurrence.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
+import 'package:to_do_app/sync/sync_models.dart';
 import 'package:uuid/uuid.dart';
 
-const int kCurrentSchemaVersion = 3;
+const int kCurrentSchemaVersion = 4;
 
 /// Typed persistence layer.
 /// - On disk:
@@ -28,6 +31,7 @@ class ToDoDataBase {
   static const _boxOutlookCal = 'outlookCalTasks';
   static const _boxMeta = 'meta';
   static const _boxLegacy = 'mybox';
+  static const _boxLinks = 'syncLinks';
 
   static const _settingsKey = 'settings';
 
@@ -52,6 +56,21 @@ class ToDoDataBase {
 
   AppSettings settings = const AppSettings();
 
+  /// One-way calendars (separate from two-way sync), see [OneWayCalendar].
+  List<OneWayCalendar> oneWayCalendars = [];
+
+  /// Sync links: one per (calendar, task), keyed "remote|taskId". Each holds
+  /// the event id and the merge base of the last successful sync.
+  Map<String, SyncLink> links = {};
+
+  /// Tasks deleted in the UI whose Undo window is still open. The sync engine
+  /// leaves their calendar events alone until the delete is final.
+  final Set<String> pendingDeleteIds = {};
+
+  /// Notification ids of repeat copies merged away by the v4 migration,
+  /// cancelled once the notification plugin is ready.
+  List<int> notificationsToCancel = [];
+
   /// Bumped by every write to the task or calendar boxes. Screens and caches
   /// compare it with the value they last saw to know their data went stale
   /// (e.g. a page left on the back stack while another page edited tasks).
@@ -64,6 +83,7 @@ class ToDoDataBase {
   Box<CalendarEvent> get _outlookCalBox =>
       Hive.box<CalendarEvent>(_boxOutlookCal);
   Box get _metaBox => Hive.box(_boxMeta);
+  Box get _linksBox => Hive.box(_boxLinks);
 
   String get boxPath => _metaBox.path ?? '';
 
@@ -106,6 +126,7 @@ class ToDoDataBase {
       Hive.openBox<CalendarEvent>(_boxGoogleCal),
       Hive.openBox<CalendarEvent>(_boxOutlookCal),
       Hive.openBox('fileMetaBox'),
+      Hive.openBox(_boxLinks),
       if (needsLegacy) Hive.openBox(_boxLegacy),
     ]);
     await _migrateTaskKeys();
@@ -203,6 +224,7 @@ class ToDoDataBase {
     dataRevision++;
     final task = toDoList[index];
     if (task.id.isEmpty) task.id = _uuid.v4();
+    task.updatedAt = DateTime.now().toUtc().toIso8601String();
     if (!_orderFits(index) && !_assignOrderAt(index)) return saveToDoList();
     await _tasksBox.put(task.id, task);
   }
@@ -232,6 +254,7 @@ class ToDoDataBase {
       if (i < 0 || i >= toDoList.length) continue;
       final t = toDoList[i];
       if (t.id.isEmpty) t.id = _uuid.v4();
+      t.updatedAt = DateTime.now().toUtc().toIso8601String();
       if (!_orderFits(i) && !_assignOrderAt(i)) return saveToDoList();
       rows[t.id] = t;
     }
@@ -331,6 +354,116 @@ class ToDoDataBase {
       'outlook': viewOnlyCalendars['outlook']!.toList(),
     });
   }
+
+  /// This installation's id, made once and kept in the meta box. Written
+  /// into every calendar event (see [EventMarker]).
+  String get installId {
+    final existing = _metaBox.get('installId');
+    if (existing is String && existing.isNotEmpty) return existing;
+    final id = const Uuid().v4().substring(0, 8);
+    _metaBox.put('installId', id);
+    return id;
+  }
+
+  void saveOneWayCalendars() => _metaBox.put(
+    'oneWayCalendars',
+    [for (final c in oneWayCalendars) c.toMap()],
+  );
+
+  void loadOneWayCalendars() {
+    final data = _metaBox.get('oneWayCalendars');
+    oneWayCalendars =
+        data is List
+            ? data.map(OneWayCalendar.fromMap).whereType<OneWayCalendar>().toList()
+            : [];
+  }
+
+  /// Adds or replaces (same provider and calendar) a one-way calendar.
+  Future<void> setOneWayCalendar(OneWayCalendar c) async {
+    final old = oneWayCalendars.where(
+      (o) => o.remote == c.remote && o.calendarId == c.calendarId,
+    );
+    for (final o in old.toList()) {
+      await removeOneWayCalendar(o);
+    }
+    oneWayCalendars.add(c);
+    saveOneWayCalendars();
+  }
+
+  /// Stops copying to/from [c]. Events and tasks already copied are kept.
+  Future<void> removeOneWayCalendar(OneWayCalendar c) async {
+    oneWayCalendars.removeWhere((o) => o.linkKey == c.linkKey);
+    saveOneWayCalendars();
+    await removeLinksFor(c.linkKey);
+  }
+
+  // ─── Sync links ─────────────────────────────────────────────────────────
+
+  Iterable<SyncLink> linksFor(String remote) =>
+      links.values.where((l) => l.remote == remote);
+
+  SyncLink? linkOf(String remote, String taskId) =>
+      links[SyncLink.keyOf(remote, taskId)];
+
+  Future<void> saveLink(SyncLink link) async {
+    links[link.key] = link;
+    await _linksBox.put(link.key, link.toMap());
+  }
+
+  Future<void> removeLink(SyncLink link) async {
+    links.remove(link.key);
+    await _linksBox.delete(link.key);
+  }
+
+  /// Forgets every link to [remote] (sync switched off). The events stay in
+  /// the calendar and are matched again by their stored task id if sync is
+  /// switched back on, so nothing is duplicated.
+  Future<void> removeLinksFor(String remote) async {
+    final doomed = linksFor(remote).toList();
+    for (final l in doomed) {
+      links.remove(l.key);
+    }
+    await _linksBox.deleteAll(doomed.map((l) => l.key));
+  }
+
+  void loadLinks() {
+    links = {};
+    for (final raw in _linksBox.values) {
+      final l = SyncLink.fromMap(raw);
+      if (l != null) links[l.key] = l;
+    }
+  }
+
+  /// Ids of calendar events that ARE tasks (linked), so screens never show a
+  /// task a second time as a "calendar event".
+  Set<String> get linkedEventIds => {for (final l in links.values) l.eventId};
+
+  /// Whether a cached calendar event is someone else's event, not the
+  /// calendar copy of one of the app's own tasks.
+  bool isForeignEvent(CalendarEvent e) {
+    final syncCal = syncToCalendars[_remoteOfSource(e.source)];
+    if (syncCal != null && syncCal != 'none' && e.calendarId == syncCal) {
+      return false;
+    }
+    final ids = _linkedIdsCache ??= linkedEventIds;
+    return !ids.contains(e.remoteEventId) && !ids.contains(e.eventId);
+  }
+
+  Set<String>? _linkedIdsCache;
+  int _linkedIdsRevision = -1;
+
+  /// Call before a batch of [isForeignEvent] checks.
+  void refreshLinkedIds() {
+    if (_linkedIdsRevision == links.length + dataRevision) return;
+    _linkedIdsRevision = links.length + dataRevision;
+    _linkedIdsCache = linkedEventIds;
+  }
+
+  static String _remoteOfSource(String source) => switch (source) {
+    'google' => 'google',
+    'outlook' => 'outlook',
+    _ => 'local',
+  };
 
   // ─── Clear ──────────────────────────────────────────────────────────────
 
@@ -435,6 +568,15 @@ class ToDoDataBase {
     loadSettings();
     loadSyncToCalendars();
     loadViewOnlyCalendars();
+    loadOneWayCalendars();
+    loadLinks();
+    final pending = _metaBox.get('notificationsToCancel');
+    if (pending is List) notificationsToCancel = pending.whereType<int>().toList();
+  }
+
+  void clearNotificationsToCancel() {
+    notificationsToCancel = [];
+    _metaBox.delete('notificationsToCancel');
   }
 
   Future<void> updateDataBase() async {
@@ -451,13 +593,143 @@ class ToDoDataBase {
 
   // ─── Migration ──────────────────────────────────────────────────────────
 
-  void runMigrations() {
+  /// Brings stored data up to [kCurrentSchemaVersion]. Await it before the
+  /// first screen so the v4 rewrite is on disk.
+  Future<void> runMigrations() async {
     final stored = (_metaBox.get('schemaVersion') as int?) ?? 1;
     if (stored < kCurrentSchemaVersion) {
       if (stored < 2) _migrateLegacyMyBox();
       // v2 → v3 work was done in openBoxes() (cal boxes were deleted there).
+      // Its in-memory changes happen at once; the box writes are awaited
+      // below, after the version is stamped (callers that don't await still
+      // see a migrated, current database).
+      final v4 = stored < 4 ? migrateToSeriesAndLinks() : null;
       _metaBox.put('schemaVersion', kCurrentSchemaVersion);
+      await v4;
     }
+  }
+
+  /// v3 → v4.
+  ///
+  /// 1. Repeating tasks become ONE series each. Older versions appended a
+  ///    copy per occurrence (source "repeat"); copies are folded back into
+  ///    their series: a completed copy becomes a done date, then it is
+  ///    removed. The series' due date is the earliest copy still open, or
+  ///    the next occurrence after the last one.
+  /// 2. The positional remoteEventIds [local, google, outlook] become sync
+  ///    links with no merge base yet, so the first sync treats the app as
+  ///    right and matches every event by id instead of re-inserting it.
+  ///
+  /// Works on the in-memory lists (already loaded, or just filled by the
+  /// legacy migration) and writes only the records it changes.
+  Future<void> migrateToSeriesAndLinks({DateTime? nowUtc}) async {
+    if (links.isEmpty) loadLinks();
+
+    final repeating = toDoList.where(
+      (t) => RRule.fromRepeatType(t.repeatType) != null || RRule.tryParse(t.rrule) != null,
+    );
+    final groups = <String, List<Task>>{};
+    for (final t in repeating) {
+      final rule = RepeatSeries.ruleOf(t)!;
+      groups.putIfAbsent('${t.name.trim()}|$rule|${t.dueTime}', () => []).add(t);
+    }
+
+    final doomed = <Task>{};
+    final changed = <Task>{};
+    final cancel = <int>[];
+    for (final members in groups.values) {
+      members.sort((a, b) {
+        final da = RepeatSeries.dueUtc(a), dbb = RepeatSeries.dueUtc(b);
+        if (da == null || dbb == null) return 0;
+        return da.compareTo(dbb);
+      });
+      // The parent is the original (non-copy) task, else the earliest copy.
+      final parent = members.firstWhere(
+        (t) => t.source != 'repeat',
+        orElse: () => members.first,
+      );
+      final parentDue = RepeatSeries.dueUtc(parent);
+      if (parentDue == null) continue;
+      final earliest = RepeatSeries.dueUtc(members.first) ?? parentDue;
+      parent.rrule = RepeatSeries.ruleOf(parent)!.toString();
+      parent.seriesStart ??= RepeatSeries.isoMinute(
+        earliest.isBefore(parentDue) ? earliest : parentDue,
+      );
+
+      Task? firstOpen;
+      DateTime? lastDue;
+      for (final m in members) {
+        final due = RepeatSeries.dueUtc(m);
+        if (due == null) continue;
+        final key = dateKey(RepeatSeries.toWall(due));
+        if (m.completed) {
+          if (!parent.doneDates.contains(key)) parent.doneDates.add(key);
+        } else {
+          firstOpen ??= m;
+        }
+        if (lastDue == null || due.isAfter(lastDue)) lastDue = due;
+        if (!identical(m, parent)) doomed.add(m);
+      }
+
+      if (firstOpen != null) {
+        parent.dueDate = firstOpen.dueDate;
+        parent.dueTime = firstOpen.dueTime;
+        if (!identical(firstOpen, parent)) {
+          // Its reminder is for exactly this occurrence: keep it.
+          cancel.addAll(parent.notificationIds);
+          parent.notificationIds = List.of(firstOpen.notificationIds);
+          firstOpen.notificationIds = [];
+        }
+      } else if (lastDue != null) {
+        final next = RepeatSeries.nextPendingAfter(parent, RepeatSeries.toWall(lastDue));
+        if (next != null) {
+          final u = RepeatSeries.fromWall(next);
+          String two(int v) => v.toString().padLeft(2, '0');
+          parent.dueDate = '${u.year}-${two(u.month)}-${two(u.day)}';
+          parent.dueTime = '${two(u.hour)}:${two(u.minute)}';
+        }
+      }
+      parent.completed = false;
+      parent.completedAt = 'none';
+      if (parent.source == 'repeat') parent.source = 'manual';
+      changed.add(parent);
+      for (final m in members) {
+        if (!identical(m, parent)) cancel.addAll(m.notificationIds);
+      }
+    }
+    toDoList.removeWhere(doomed.contains);
+    if (cancel.isNotEmpty) {
+      notificationsToCancel = [...notificationsToCancel, ...cancel];
+      _metaBox.put('notificationsToCancel', notificationsToCancel);
+    }
+
+    const slots = ['local', 'google', 'outlook'];
+    final newLinks = <SyncLink>[];
+    for (final t in toDoList) {
+      for (var i = 0; i < slots.length; i++) {
+        final cal = syncToCalendars[slots[i]];
+        if (cal == null || cal == 'none') continue;
+        final id = t.remoteEventIds.length > i ? t.remoteEventIds[i] : null;
+        if (id is! String || id.isEmpty) continue;
+        if (linkOf(slots[i], t.id) != null) continue;
+        final link = SyncLink(
+          remote: slots[i],
+          taskId: t.id,
+          calendarId: cal.toString(),
+          eventId: id,
+        );
+        newLinks.add(link);
+      }
+    }
+    for (final l in newLinks) {
+      links[l.key] = l;
+    }
+    if (doomed.isNotEmpty || changed.isNotEmpty) {
+      dataRevision++;
+      await _tasksBox.deleteAll(doomed.map((t) => t.id));
+      await _tasksBox.putAll({for (final t in changed) t.id: t});
+    }
+    await _linksBox.putAll({for (final l in newLinks) l.key: l.toMap()});
   }
 
   void _migrateLegacyMyBox() {

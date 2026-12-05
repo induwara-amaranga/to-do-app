@@ -264,12 +264,15 @@ class OutlookCalendarService {
 
     // Microsoft Graph endpoint
     final url = Uri.parse(
-      "https://graph.microsoft.com/v1.0/me/calendars/$calendarId/events?\$select=id,subject,bodyPreview,start,end,recurrence,type,seriesMasterId",
+      "https://graph.microsoft.com/v1.0/me/calendars/$calendarId/events?\$top=500&\$select=id,subject,bodyPreview,start,end,recurrence,type,seriesMasterId",
     );
 
     final response = await http.get(
       url,
-      headers: {"Authorization": "Bearer $_accessToken"},
+      headers: {
+        "Authorization": "Bearer $_accessToken",
+        "Prefer": 'outlook.timezone="UTC"',
+      },
     );
 
     if (response.statusCode == 401 || response.statusCode == 403) {
@@ -299,8 +302,9 @@ class OutlookCalendarService {
       final startRaw = e['start']['dateTime'];
       if (startRaw == null) continue;
 
-      // Convert start time to DateTime
-      final start = DateTime.parse(startRaw).toLocal();
+      // UTC wall time with no suffix: read it as UTC.
+      final start = _parseGraphUtc(startRaw as String?);
+      if (start == null) continue;
       final dueDate = DateTimeUtilsHelper.formatDate(start);
       final dueTime = DateTimeUtilsHelper.formatTime(start);
 
@@ -371,100 +375,115 @@ class OutlookCalendarService {
     OutlookAuthService.accessToken = token;
   }
 
-  /// 🔹 Import view-only Outlook events (no editing)
-  ///
-  /// With [replace], the cached Outlook events are swapped for what this
-  /// fetch returns. The list is cleared only after every network call has
-  /// succeeded, and refilled in the same synchronous block, so the UI never
-  /// sees it empty and a failed fetch keeps the cache.
+  /// Occurrences of [calendarId] in the ±60-day window, every page, with
+  /// times in UTC. calendarView lists each occurrence of a series (/events
+  /// only lists the series once), and Graph pages at 10 items by default.
+  static Future<List<Map<String, dynamic>>> fetchOccurrences(
+    String calendarId,
+  ) async {
+    if (_accessToken == null) throw const NotSignedInException();
+    final now = DateTime.now().toUtc();
+    final from = now.subtract(const Duration(days: 60)).toIso8601String();
+    final to = now.add(const Duration(days: 60)).toIso8601String();
+    var url =
+        "https://graph.microsoft.com/v1.0/me/calendars/$calendarId/calendarView"
+        "?startDateTime=$from&endDateTime=$to&\$top=100"
+        "&\$select=id,subject,bodyPreview,start,end,isCancelled";
+    final out = <Map<String, dynamic>>[];
+    while (true) {
+      final response = await http.get(
+        Uri.parse(url),
+        headers: {
+          "Authorization": "Bearer $_accessToken",
+          "Prefer": 'outlook.timezone="UTC"',
+        },
+      );
+      if (response.statusCode != 200) {
+        throw ServiceHttpException(response.statusCode, response.body);
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      out.addAll(List<Map<String, dynamic>>.from(data['value'] as List));
+      final next = data['@odata.nextLink'] as String?;
+      if (next == null) break;
+      url = next;
+    }
+    return out;
+  }
+
+  /// Graph's "2026-12-05T06:30:00.0000000" (UTC, no suffix) → UTC DateTime.
+  /// Parsing it without the 'Z' read it as device time, shifting every
+  /// Outlook event by the UTC offset.
+  static DateTime? _parseGraphUtc(String? raw) {
+    if (raw == null) return null;
+    final s = raw.length >= 19 ? raw.substring(0, 19) : raw;
+    return DateTime.tryParse('${s}Z');
+  }
+
+  /// Refreshes the cache of every view-only Outlook calendar (never the
+  /// ToDoList calendar, whose events are the app's own tasks). Everything is
+  /// fetched before the cache is replaced, so a failure keeps the old one.
+  static Future<void> refreshViewOnlyCalendars(ToDoDataBase db) async {
+    final syncCal = db.syncToCalendars["outlook"];
+    final ids =
+        db.viewOnlyCalendars["outlook"]!.where((c) => c != syncCal).toList();
+    final fetched = <(String, List<Map<String, dynamic>>)>[];
+    for (final id in ids) {
+      fetched.add((id, await fetchOccurrences(id)));
+    }
+    db.outlookCalTasks.clear();
+    for (final (calendarId, events) in fetched) {
+      _addViewOnly(db, calendarId, events);
+    }
+    await db.saveOutlookCalTasks();
+  }
+
+  /// 🔹 Import view-only Outlook events (no editing) from one calendar.
   static Future<void> importViewOnlyEventsToDB(
     String calendarId,
     ToDoDataBase db, {
     bool replace = false,
   }) async {
-    if (_accessToken == null) throw const NotSignedInException();
-
-    // Fetch events
-    final url = Uri.parse(
-      "https://graph.microsoft.com/v1.0/me/calendars/$calendarId/events?\$select=id,subject,bodyPreview,start,end,recurrence,type,seriesMasterId",
-    );
-
-    final response = await http.get(
-      url,
-      headers: {"Authorization": "Bearer $_accessToken"},
-    );
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      throw ServiceHttpException(response.statusCode, response.body);
-    }
-    if (response.statusCode != 200) {
+    final List<Map<String, dynamic>> events;
+    try {
+      events = await fetchOccurrences(calendarId);
+    } on ServiceHttpException catch (e) {
+      // Sign-in problems are the caller's to report; anything else keeps the
+      // cached events as they were.
+      if (e.status == 401 || e.status == 403) rethrow;
       return;
     }
-
-    final data = jsonDecode(response.body);
-    final events = List<Map<String, dynamic>>.from(data['value']);
-
-    // Pre-fetch recurrence for occurrence instances (recurrence is only on the master)
-    final Map<String, String> masterRepeatTypeCache = {};
-    for (final e in events) {
-      final masterId = e['seriesMasterId'] as String?;
-      if (masterId != null && !masterRepeatTypeCache.containsKey(masterId)) {
-        masterRepeatTypeCache[masterId] = await _fetchMasterRepeatType(
-          masterId,
-        );
-      }
-    }
-
     if (replace) db.outlookCalTasks.clear();
+    _addViewOnly(db, calendarId, events);
+    await db.saveOutlookCalTasks();
+  }
 
+  static void _addViewOnly(
+    ToDoDataBase db,
+    String calendarId,
+    List<Map<String, dynamic>> events,
+  ) {
     for (final e in events) {
-      if (e['start'] == null) continue;
-
-      final startRaw = e['start']['dateTime'];
-      if (startRaw == null) continue;
-
-      final start = DateTime.parse(startRaw).toLocal();
+      if (e['isCancelled'] == true) continue;
+      final start = _parseGraphUtc(e['start']?['dateTime'] as String?);
+      if (start == null) continue;
       final dueDate = DateTimeUtilsHelper.formatDate(start);
       final dueTime = DateTimeUtilsHelper.formatTime(start);
+      final eventId = (e['id'] as String?) ?? _uuid.v4();
 
-      final eventId = e['id'] ?? _uuid.v4();
-
-      // Check if already in DB (to avoid duplicates)
-      // final alreadyExists = db.outlookCalTasks.any(
-      //   (t) =>
-      //       t.length > 15 &&
-      //       ((t[15] == eventId && t[14] == calendarId) || t[16] == eventId),
-      // );
-      // Check if already exists in DB
       final existingIndex = db.outlookCalTasks.indexWhere(
         (t) => t.eventId == eventId && t.calendarId == calendarId,
       );
-
-      final repeatType =
-          e['recurrence'] != null
-              ? _repeatTypeFromRecurrence(
-                e['recurrence'] as Map<String, dynamic>?,
-              )
-              : masterRepeatTypeCache[e['seriesMasterId']] ?? 'none';
-
       if (existingIndex != -1) {
-        // ✏️ Update existing record
         final t = db.outlookCalTasks[existingIndex];
         t.name = e['subject'] ?? 'Untitled Event';
         t.note = e['bodyPreview'] ?? '';
         t.dueDate = dueDate;
         t.dueTime = dueTime;
-        t.category = 'None';
-        t.priority = 'Low';
-        t.repeatType = repeatType;
-        t.reminderAmount = 10;
-        t.reminderType = 'none';
-        t.isStarred = false;
-        t.subtasks = [];
         continue;
       }
 
-      // ➕ Add as read-only event (marked so user knows it’s not editable)
+      // Each occurrence is listed on its own date, so it is stored as a
+      // one-off: marking it repeating made screens expand it a second time.
       db.outlookCalTasks.add(
         CalendarEvent(
           name: e['subject'] ?? 'Untitled Event',
@@ -474,7 +493,7 @@ class OutlookCalendarService {
           dueTime: dueTime,
           category: 'None',
           priority: 'Low',
-          repeatType: repeatType,
+          repeatType: 'none',
           reminderAmount: 10,
           reminderType: 'none',
           isStarred: false,
@@ -489,32 +508,9 @@ class OutlookCalendarService {
         ),
       );
     }
-
-    await db.saveOutlookCalTasks();
   }
 
-  static Future<void> syncTasksToCalendar(
-    ToDoDataBase db,
-    String calendarID,
-  ) async {
-    //final calendar = await ensureToDoListCalendar();
-    final tasksToSync = List<Task>.from(db.toDoList);
-    for (var task in tasksToSync) {
-      if (task.source == "repeat") continue;
-      try {
-        await addOrUpdateEvent(calendarID, task);
-      } catch (_) {}
-    }
-  }
 
-  static Future<void> syncTasksFromCalendar(ToDoDataBase db) async {
-    final calID = db.syncToCalendars["outlook"];
-    //db.outlookCalTasks.removeWhere((t) => t[14] == calID);
-    //List<dynamic> events = await getEvents(calID);
-    try {
-      await importViewOnlyEventsToDB(calID, db, replace: true);
-    } catch (_) {}
-  }
 
   static Future<String> _fetchMasterRepeatType(String masterId) async {
     try {

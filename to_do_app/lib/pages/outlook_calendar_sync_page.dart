@@ -1,3 +1,4 @@
+import 'package:to_do_app/sync/sync_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';
 import 'package:to_do_app/services/sync_problem.dart';
@@ -131,6 +132,8 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
       final selectedSyncCalendars = _getSelectedCalendars(syncCalendars);
 
       for (var cal in selectedSyncCalendars) {
+        // The ToDoList calendar holds the app's own tasks.
+        if (cal["id"] == widget.db.syncToCalendars["outlook"]) continue;
         widget.db.viewOnlyCalendars["outlook"]!.add(cal["id"]!);
 
         await OutlookCalendarService.importViewOnlyEventsToDB(
@@ -160,11 +163,10 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
           calendars,
         );
         widget.db.syncToCalendars["outlook"] = toDoCalendar!["id"];
-        await OutlookCalendarService.syncTasksToCalendar(
-          widget.db,
-          toDoCalendar["id"],
-        );
-        await OutlookCalendarService.syncTasksFromCalendar(widget.db);
+        widget.db.saveSyncToCalendars();
+        final report = await SyncEngine.syncNow(only: {'outlook'});
+        final error = report.errors['outlook'];
+        if (error != null) throw error;
       } catch (e) {
         // Leave sync switched off so the toggle matches what is really set up.
         widget.db.syncToCalendars["outlook"] = "none";
@@ -179,6 +181,7 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
       }
     } else {
       widget.db.syncToCalendars["outlook"] = "none";
+      await widget.db.removeLinksFor('outlook');
     }
     // Sync settings plus the tasks (pushing to the calendar records event ids
     // on them). The calendar boxes were already saved by the import itself.

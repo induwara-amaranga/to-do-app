@@ -70,6 +70,12 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("debug")
         }
+        // Without a signingConfig the release APK is unsigned and Android
+        // refuses to install it. This uses the same key.properties keystore as
+        // debug, so the Google / Outlook sign-in registrations keep matching.
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     // buildTypes {

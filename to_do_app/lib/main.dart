@@ -24,6 +24,11 @@ import 'services/notification_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:to_do_app/config/app_config.dart';
 import 'package:to_do_app/services/app_startup.dart';
+import 'package:to_do_app/sync/google_remote.dart';
+import 'package:to_do_app/sync/local_remote.dart';
+import 'package:to_do_app/sync/outlook_remote.dart';
+import 'package:to_do_app/sync/sync_engine.dart';
+import 'package:to_do_app/sync/sync_models.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 final ToDoDataBase db = ToDoDataBase();
@@ -65,6 +70,16 @@ Future<void> _initServices(AuthProvider auth, DataProvider data) async {
     }),
   ]);
 
+  // Reminders of repeat copies folded into their series by the v4 migration.
+  if (db.notificationsToCancel.isNotEmpty) {
+    await AppStartup.guard(() async {
+      for (final id in db.notificationsToCancel) {
+        await NotificationService.cancelNotification(id);
+      }
+      db.clearNotificationsToCancel();
+    });
+  }
+
   // Scheduling needs both the notification plugin and the final time zone.
   await AppStartup.guard(
     () => NotificationService.scheduleDailySummaryNotifications(db),
@@ -86,12 +101,37 @@ void main() async {
   } else {
     db.loadData();
   }
-  db.runMigrations();
+  // The zone first: the v4 migration evaluates repeat rules on local time.
   AppStartup.applySavedTimeZone(db);
+  await db.runMigrations();
 
   // Signed out until the background restore below finishes; it updates this.
   final authProvider = AuthProvider();
   final dataProvider = DataProvider(db);
+  final calendarSyncProvider = CalendarSyncProvider();
+
+  // Git-style calendar sync: the app is the hub, each calendar's ToDoList
+  // calendar a remote. Screens call requestSync() after edits.
+  EventMarker.installId = db.installId;
+  final engine = SyncEngine(
+    db: db,
+    remotes: {
+      'google': GoogleRemote(),
+      'outlook': OutlookRemote(),
+      'local': LocalRemote(),
+    },
+  )
+    ..onHubChanged = dataProvider.markTasksChanged
+    ..onStart = calendarSyncProvider.startSync
+    ..onFinish = (_) {
+      calendarSyncProvider.finishSync();
+    }
+    ..cancelNotifications = (ids) async {
+      for (final id in ids) {
+        await NotificationService.cancelNotification(id);
+      }
+    };
+  SyncEngine.install(engine);
 
   AppStartup.ready = _initServices(authProvider, dataProvider);
 
@@ -100,7 +140,7 @@ void main() async {
       providers: [
         ...settingsBackedProviders(db),
         ChangeNotifierProvider(create: (_) => SearchingProvider()),
-        ChangeNotifierProvider(create: (_) => CalendarSyncProvider()),
+        ChangeNotifierProvider.value(value: calendarSyncProvider),
         ChangeNotifierProvider(create: (_) => FileSearchProvider()),
         ChangeNotifierProvider.value(value: authProvider),
         ChangeNotifierProvider.value(value: dataProvider),

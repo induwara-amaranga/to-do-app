@@ -34,6 +34,27 @@ class Task {
   /// room). Not part of the legacy positional schema.
   double order; // 20
 
+  /// Repeat rule in RFC 5545 form ("FREQ=WEEKLY;BYDAY=MO,WE"), or null for a
+  /// one-off task. When set it is the source of truth and [repeatType] is
+  /// kept only as a coarse label for older screens and filters.
+  String? rrule; // 21
+
+  /// First occurrence of the series as a UTC instant "yyyy-MM-ddTHH:mm".
+  /// [dueDate]/[dueTime] hold the *next pending* occurrence and roll forward
+  /// as occurrences are completed; this anchor never moves, so the series
+  /// sent to the calendars stays the same.
+  String? seriesStart; // 22
+
+  /// Occurrences removed from the series, as local-date keys "yyyyMMdd".
+  List<String> exDates; // 23
+
+  /// Occurrences completed, as local-date keys "yyyyMMdd". Kept in the app
+  /// only: calendars have no per-occurrence "done" state.
+  List<String> doneDates; // 24
+
+  /// Last local change (UTC ISO). Used to settle sync conflicts.
+  String? updatedAt; // 25
+
   Task({
     required this.name,
     this.completed = false,
@@ -56,9 +77,18 @@ class Task {
     this.completedAt,
     List<int>? notificationIds,
     this.order = 0,
+    this.rrule,
+    this.seriesStart,
+    List<String>? exDates,
+    List<String>? doneDates,
+    this.updatedAt,
   }) : subtasks = subtasks ?? [],
-       remoteEventIds = remoteEventIds ?? const ['', '', ''],
-       notificationIds = notificationIds ?? [];
+       // A growable copy: the calendar services write ids into this list,
+       // which threw (silently) when it was a shared const default.
+       remoteEventIds = List<dynamic>.of(remoteEventIds ?? const ['', '', '']),
+       notificationIds = notificationIds ?? [],
+       exDates = exDates ?? [],
+       doneDates = doneDates ?? [];
 
   factory Task.fromList(List<dynamic> raw) {
     String? str(int i) =>
@@ -139,12 +169,17 @@ class TaskAdapter extends TypeAdapter<Task> {
       completedAt: fields[18] as String?,
       notificationIds: (fields[19] as List?)?.whereType<int>().toList(),
       order: (fields[20] as num?)?.toDouble() ?? 0,
+      rrule: fields[21] as String?,
+      seriesStart: fields[22] as String?,
+      exDates: (fields[23] as List?)?.whereType<String>().toList(),
+      doneDates: (fields[24] as List?)?.whereType<String>().toList(),
+      updatedAt: fields[25] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, Task obj) {
-    writer.writeByte(21);
+    writer.writeByte(26);
     writer
       ..writeByte(0)
       ..write(obj.name)
@@ -187,6 +222,16 @@ class TaskAdapter extends TypeAdapter<Task> {
       ..writeByte(19)
       ..write(obj.notificationIds)
       ..writeByte(20)
-      ..write(obj.order);
+      ..write(obj.order)
+      ..writeByte(21)
+      ..write(obj.rrule)
+      ..writeByte(22)
+      ..write(obj.seriesStart)
+      ..writeByte(23)
+      ..write(obj.exDates)
+      ..writeByte(24)
+      ..write(obj.doneDates)
+      ..writeByte(25)
+      ..write(obj.updatedAt);
   }
 }

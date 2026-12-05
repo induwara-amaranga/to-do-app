@@ -1,3 +1,5 @@
+import 'package:to_do_app/components/repeat_rule_sheet.dart';
+import 'package:to_do_app/sync/recurrence.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -27,6 +29,10 @@ class CreateTaskSheet extends StatefulWidget {
   final String initialCategory;
   final String initialPriority;
   final String initialRepeatType;
+
+  /// The task's full repeat rule, when it has one the simple choices can't
+  /// express ("every 2 weeks on Mon and Thu").
+  final String? initialRrule;
   final int initialRemainderAmount;
   final String initialRemainderType;
   final String firstDayOfWeek;
@@ -40,6 +46,7 @@ class CreateTaskSheet extends StatefulWidget {
     this.initialCategory = "None",
     this.initialPriority = "Low",
     this.initialRepeatType = "daily",
+    this.initialRrule,
     this.initialRemainderAmount = 0,
     this.initialRemainderType = "minutes",
     this.firstDayOfWeek = "System Default",
@@ -64,6 +71,8 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
   late String _selectedCategory;
   late String _selectedPriority;
   late String _selectedRepeatType;
+  String? _customRrule;
+  static const _custom = 'custom';
   late String _selectedRemainderType;
   late List<Map<String, dynamic>> _addedSubtasks = [];
   bool _isStarred = false;
@@ -79,6 +88,12 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
     _selectedCategory = widget.initialCategory;
     _selectedPriority = widget.initialPriority;
     _selectedRepeatType = widget.initialRepeatType;
+    final rule = RRule.tryParse(widget.initialRrule);
+    if (rule != null &&
+        rule.toString() != RRule.fromRepeatType(rule.repeatType).toString()) {
+      _customRrule = rule.toString();
+      _selectedRepeatType = _custom;
+    }
     _selectedRemainderType = widget.initialRemainderType;
     _addedSubtasks = widget.initialSubtasks ?? [];
     taskNameController = TextEditingController(text: widget.taskName);
@@ -210,6 +225,13 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
     }
   }
 
+  /// The first occurrence as shown in the sheet (local time).
+  DateTime _repeatStart() {
+    final d = _selectedDueDate ?? DateTime.now();
+    final t = _selectedDueTime ?? DateTime(1970, 1, 1, 9);
+    return DateTime(d.year, d.month, d.day, t.hour, t.minute);
+  }
+
   void _save() {
     final combined = DateTimeUtilsHelper.combineDateAndTime(
       _selectedDueDate,
@@ -226,7 +248,12 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
       'dueTime': DateTimeUtilsHelper.formatTime(utcTime),
       'taskCategory': _selectedCategory,
       'taskPriority': _selectedPriority,
-      'repeatType': _selectedRepeatType,
+      'repeatType':
+          _selectedRepeatType == _custom
+              ? (RRule.tryParse(_customRrule)?.repeatType ?? 'none')
+              : _selectedRepeatType,
+      // The full rule; for the simple choices it follows from repeatType.
+      'rrule': _selectedRepeatType == _custom ? _customRrule : null,
       'remainderAmount': int.tryParse(reminderAmountController.text) ?? 0,
       'remainderType': _selectedRemainderType,
       'subTasks': _addedSubtasks,
@@ -662,10 +689,39 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
         label: 'Repeat',
         trailing: DropChip(
           value: _selectedRepeatType,
-          options: widget.repeatTypes,
-          onChanged: (v) => setState(() => _selectedRepeatType = v),
+          options: [
+            ...widget.repeatTypes.where((t) => t != _custom),
+            _custom,
+          ],
+          onChanged: (v) async {
+            if (v != _custom) {
+              setState(() => _selectedRepeatType = v);
+              return;
+            }
+            final picked = await RepeatRuleSheet.show(
+              context,
+              start: _repeatStart(),
+              initialRule: _customRrule,
+            );
+            if (picked == null || !mounted) return;
+            setState(() {
+              _customRrule = picked;
+              _selectedRepeatType = _custom;
+            });
+          },
         ),
       ),
+      if (_selectedRepeatType == _custom && _customRrule != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              RRule.tryParse(_customRrule)!.describe(_repeatStart()),
+              style: TextStyle(color: colors.accent, fontSize: 13),
+            ),
+          ),
+        ),
     ];
 
     return Container(

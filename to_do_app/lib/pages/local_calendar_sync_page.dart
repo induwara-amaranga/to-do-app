@@ -1,3 +1,4 @@
+import 'package:to_do_app/sync/sync_engine.dart';
 import 'package:device_calendar/device_calendar.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -113,7 +114,8 @@ class _LocalCalendarSyncPageState extends State<LocalCalendarSyncPage> {
     final selectedSyncCalendars = await _getSelectedCalendars(syncCalendars);
 
     for (var cal in selectedSyncCalendars) {
-      // Mark calendar as synced
+      // The ToDoList calendar holds the app's own tasks.
+      if (cal.id == widget.db.syncToCalendars["local"]) continue;
       widget.db.viewOnlyCalendars["local"]!.add(cal.id!);
 
       // Fetch events from this calendar
@@ -139,15 +141,12 @@ class _LocalCalendarSyncPageState extends State<LocalCalendarSyncPage> {
       });
       toDoCalendar = await LocalCalendarService.createNewCalendar(calendars);
       widget.db.syncToCalendars["local"] = toDoCalendar.id!;
-      try {
-        await LocalCalendarService.syncTasksToCalendar(
-          widget.db,
-          toDoCalendar.id.toString(),
-        );
-        await LocalCalendarService.syncTasksFromCalendar(widget.db);
-      } catch (_) {}
+      widget.db.saveSyncToCalendars();
+      // Errors are kept for the next run; the launch sync reports them.
+      await SyncEngine.syncNow(only: {'local'});
     } else {
       widget.db.syncToCalendars["local"] = "none";
+      await widget.db.removeLinksFor('local');
     }
     // Sync settings plus the tasks (pushing to the calendar records event ids
     // on them). The calendar boxes were already saved by the import itself.

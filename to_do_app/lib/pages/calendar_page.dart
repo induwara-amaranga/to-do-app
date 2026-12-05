@@ -12,13 +12,19 @@ import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/sub_task.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/models/types.dart';
-import 'package:to_do_app/services/local_calendar_service.dart';
+import 'package:to_do_app/components/repeat_scope_dialog.dart';
+import 'package:to_do_app/services/cordinate_calendars.dart';
 import 'package:to_do_app/services/notification_service.dart';
-import 'package:to_do_app/services/repeat_task.dart';
+import 'package:to_do_app/sync/recurrence.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
+import 'package:to_do_app/sync/sync_engine.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:to_do_app/components/calendar_events_header.dart';
+
+const uuid = Uuid();
 
 class CalendarPage extends StatefulWidget {
   final ToDoDataBase db;
@@ -42,42 +48,88 @@ class _CalendarPageState extends State<CalendarPage> {
   bool _isStarred = false;
 
   void checkBoxChanged(bool? value, int index) async {
-    if (value != null) {
-      if (value) {
-        db.toDoList[index].completedAt = DateTime.now().toUtc().toString();
+    if (index < 0 || index >= db.toDoList.length) return;
+    final task = db.toDoList[index];
+    if (RepeatSeries.isRepeating(task)) {
+      // The calendar shows every occurrence on its own day: tick (or untick)
+      // the one on the selected day only.
+      final day = DateTime(selectedDay.year, selectedDay.month, selectedDay.day);
+      if (value == true) {
+        RepeatSeries.completeOccurrence(task, dayWall: day);
       } else {
-        db.toDoList[index].completedAt = "none";
+        RepeatSeries.uncompleteOccurrence(task, day);
       }
+      await db.saveTaskAt(index);
+      await _rescheduleReminders(task);
+      if (mounted) setState(() => toDoList = db.toDoList);
+      SyncEngine.requestSoon();
+      return;
     }
-
-    // Step 1: toggle checkbox
-    setState(() {
-      toDoList[index].completed = !toDoList[index].completed;
-    });
-
-    // Step 2: a toggle touches exactly one record, so write only that one
-    // (not every box). Done before the repeat handling below, whose early
-    // returns never reach a save of their own.
-    final bool spawnsRepeat =
-        value == true && toDoList[index].repeatType != "none";
+    if (value != null) {
+      task.completedAt = value ? DateTime.now().toUtc().toString() : "none";
+    }
+    setState(() => task.completed = !task.completed);
+    // A toggle touches exactly one record, so write only that one.
     await db.saveTaskAt(index);
+    SyncEngine.requestSoon();
+    if (mounted) setState(() => toDoList = db.toDoList);
+  }
 
-    // Step 3: handle repeating logic. It appends and persists the next
-    // occurrence itself.
-    if (spawnsRepeat && mounted) {
-      await RepeatTask.createNextRepeatTask(context, index, db);
+  Future<void> _rescheduleReminders(Task task) async {
+    for (final id in task.notificationIds) {
+      await NotificationService.cancelNotification(id);
     }
+    task.notificationIds = [];
+    if (task.completed ||
+        task.reminderAmount < 0 ||
+        task.reminderType == null ||
+        task.reminderType == "none" ||
+        !mounted) {
+      return;
+    }
+    final index = db.toDoList.indexOf(task);
+    if (index < 0) return;
+    await NotificationService.scheduleInitialRemainderForTask(
+      task.id,
+      context,
+      {
+        'dueDate': task.dueDate,
+        'dueTime': task.dueTime,
+        'taskName': task.name,
+        'taskPriority': task.priority,
+        'remainderType': task.reminderType,
+        'remainderAmount': task.reminderAmount,
+        'repeatType': RepeatSeries.reminderRepeatType(task),
+      },
+      db,
+      index,
+    );
+  }
 
-    // Step 4: refresh lists
-    if (mounted) {
-      setState(() {
-        toDoList = db.toDoList;
-      });
+  /// See TaskPage._applyRepeat: the sheet's repeat choice → rule + anchor.
+  void _applyRepeat(Task task, Map<String, dynamic> details, {required bool dateChanged}) {
+    final rule =
+        RRule.tryParse(details['rrule'] as String?) ??
+        RRule.fromRepeatType(details['repeatType'] as String?);
+    final oldRule = RepeatSeries.ruleOf(task)?.toString();
+    if (rule == null) {
+      task.rrule = null;
+      task.seriesStart = null;
+      task.exDates = [];
+      task.repeatType = 'none';
+      return;
+    }
+    task.rrule = rule.toString();
+    task.repeatType = rule.repeatType;
+    if (oldRule != rule.toString() || dateChanged || task.seriesStart == null) {
+      final due = RepeatSeries.dueUtc(task);
+      task.seriesStart = due == null ? null : RepeatSeries.isoMinute(due);
+      task.exDates = [];
     }
   }
 
   void saveNewTask(Map<String, dynamic> taskDetails) async {
-    final selectedRemainderType = taskDetails['repeatType']; //7
+    final selectedRemainderType = taskDetails['remainderType'];
     final selectedRemainderAmount = taskDetails['remainderAmount'];
     String id = uuid.v4();
     final List<Map<String, dynamic>> subTaskMaps =
@@ -104,38 +156,53 @@ class _CalendarPageState extends State<CalendarPage> {
       completedAt: "none",
       notificationIds: [],
     );
+    _applyRepeat(task, taskDetails, dateChanged: true);
     // Appends one record instead of rewriting every box.
     await db.appendTask(task);
     if (mounted) setState(() {});
 
-    // ⏰ Schedule notification if remainder is set
-    if (selectedRemainderAmount >= 0 && selectedRemainderType != "none") {
+    // ⏰ Schedule notification if a reminder is set (this compared the
+    // repeat type before, so it rarely ran).
+    if (selectedRemainderAmount >= 0 && selectedRemainderType != "none" && mounted) {
       await NotificationService.scheduleInitialRemainderForTask(
         id,
         context,
-        taskDetails,
+        {...taskDetails, 'repeatType': RepeatSeries.reminderRepeatType(task)},
         db,
-        toDoList.length - 1,
+        db.toDoList.indexOf(task),
       );
     }
     toDoList = db.toDoList;
-    // Re-save the one record: scheduling the reminder fills in notificationIds.
-    await db.saveTaskAt(db.toDoList.indexOf(task));
-    if (db.syncToCalendars["local"] != "none") {
-      LocalCalendarService.addEvent(db.syncToCalendars["local"], task);
-    }
+    // Every linked calendar, not just the device one.
+    await CordinateCalendars.addUpdateTaskToCalendars(db, task);
   }
 
   void deleteTask(int index) async {
-    await LocalCalendarService.deleteEvent(
-      db.toDoList[index].remoteEventIds[0],
-      db.syncToCalendars["local"],
-    );
-    for (int id in db.toDoList[index].notificationIds) {
+    if (index < 0 || index >= db.toDoList.length) return;
+    final task = db.toDoList[index];
+    if (RepeatSeries.isRepeating(task) && !task.completed) {
+      final scope = await showRepeatScopeDialog(context, verb: 'Delete');
+      if (scope == null || !mounted) return;
+      final day = DateTime(selectedDay.year, selectedDay.month, selectedDay.day);
+      if (scope == RepeatScope.thisOccurrence) {
+        RepeatSeries.skipOccurrence(task, dayWall: day);
+      } else if (scope == RepeatScope.thisAndFollowing) {
+        RepeatSeries.endBefore(task, day);
+      }
+      if (scope != RepeatScope.all) {
+        await db.saveTaskAt(db.toDoList.indexOf(task));
+        await _rescheduleReminders(task);
+        if (mounted) setState(() => toDoList = db.toDoList);
+        SyncEngine.requestSoon();
+        return;
+      }
+    }
+    for (int id in task.notificationIds) {
       await NotificationService.cancelNotification(id);
     }
     // Deletes one record from the box rather than rewriting every box.
-    await db.removeTaskAt(index);
+    await db.removeTaskAt(db.toDoList.indexOf(task));
+    await CordinateCalendars.deleteTaskFromCalendars(db, task);
     toDoList = db.toDoList;
     if (mounted) setState(() {});
   }
@@ -144,6 +211,9 @@ class _CalendarPageState extends State<CalendarPage> {
     String id = uuid.v4();
     setState(() {
       final task = db.toDoList[index];
+      final dateChanged =
+          task.dueDate != taskDetails['dueDate'] ||
+          task.dueTime != taskDetails['dueTime'];
       task.name = taskDetails['taskName'];
       task.note = taskDetails['taskNote'];
       task.dueDate = taskDetails['dueDate'];
@@ -158,6 +228,7 @@ class _CalendarPageState extends State<CalendarPage> {
       final List<Map<String, dynamic>> subTaskMaps =
           (taskDetails['subTasks'] as List<Map<String, dynamic>>?) ?? [];
       task.subtasks = subTaskMaps.map(SubTask.fromMap).toList();
+      _applyRepeat(task, taskDetails, dateChanged: dateChanged);
     });
 
     for (int id in db.toDoList[index].notificationIds) {
@@ -166,11 +237,15 @@ class _CalendarPageState extends State<CalendarPage> {
 
     // ⏰ Schedule notification if remainder is set
     if (taskDetails['remainderAmount'] >= 0 &&
-        taskDetails['remainderType'] != "none") {
+        taskDetails['remainderType'] != "none" &&
+        mounted) {
       await NotificationService.scheduleInitialRemainderForTask(
         id,
         context,
-        taskDetails,
+        {
+          ...taskDetails,
+          'repeatType': RepeatSeries.reminderRepeatType(db.toDoList[index]),
+        },
         db,
         index,
       );
@@ -212,22 +287,20 @@ class _CalendarPageState extends State<CalendarPage> {
     //       return _buildTasksForTab(tab.text, grouping, sorting, query);
     //     }).toList();
     //hotTasks = getUpcomingTasksWithinHotPeriod(toDoList);
-    if (db.syncToCalendars["local"] != "none") {
-      LocalCalendarService.addEvent(
-        db.syncToCalendars["local"],
-        db.toDoList[index],
-      );
-    }
     // An edit rewrites one record in place.
     await db.saveTaskAt(index);
+    await CordinateCalendars.addUpdateTaskToCalendars(db, db.toDoList[index]);
     if (mounted) setState(() {});
   }
 
   List<CalendarEvent> _getCalTasksForDay(DateTime day) {
+    // Events that are the app's own tasks are already listed as tasks.
+    db.refreshLinkedIds();
+    bool show(CalendarEvent e) => db.isForeignEvent(e) && _isCalEventOnDay(e, day);
     return [
-      ...db.localCalTasks.where((t) => _isCalEventOnDay(t, day)),
-      ...db.googleCalTasks.where((t) => _isCalEventOnDay(t, day)),
-      ...db.outlookCalTasks.where((t) => _isCalEventOnDay(t, day)),
+      ...db.localCalTasks.where(show),
+      ...db.googleCalTasks.where(show),
+      ...db.outlookCalTasks.where(show),
     ];
   }
 
@@ -273,7 +346,14 @@ class _CalendarPageState extends State<CalendarPage> {
     }
   }
 
-  bool _isTaskOnDay(Task task, DateTime day) => _isOnDay(
+  /// A repeating task appears on every occurrence (computed from its rule,
+  /// done or not); anything else only on its due date.
+  bool _isTaskOnDay(Task task, DateTime day) =>
+      RepeatSeries.isRepeating(task)
+          ? RepeatSeries.occursOn(task, day)
+          : _isOnDayOneOff(task, day);
+
+  bool _isOnDayOneOff(Task task, DateTime day) => _isOnDay(
     dueDate: task.dueDate,
     dueTime: task.dueTime,
     completed: task.completed,
@@ -306,6 +386,7 @@ class _CalendarPageState extends State<CalendarPage> {
   final Set<DateTime> _dueDays = {};
   final List<({String? date, String? time, String? repeat, bool done})>
   _repeating = [];
+  final List<Task> _repeatingTasks = [];
 
   // The index (and the task-position map) is rebuilt only when the data or
   // the time zone changed. Every setState used to re-scan every task and
@@ -345,20 +426,30 @@ class _CalendarPageState extends State<CalendarPage> {
       }
     }
 
+    _repeatingTasks.clear();
     for (final t in db.toDoList) {
-      add(t.dueDate, t.dueTime, t.repeatType, t.completed);
+      if (RepeatSeries.isRepeating(t)) {
+        _repeatingTasks.add(t);
+      } else {
+        add(t.dueDate, t.dueTime, 'none', t.completed);
+      }
     }
+    db.refreshLinkedIds();
     for (final e in [
       ...db.localCalTasks,
       ...db.googleCalTasks,
       ...db.outlookCalTasks,
     ]) {
+      if (!db.isForeignEvent(e)) continue;
       add(e.dueDate, e.dueTime, e.repeatType, e.completed);
     }
   }
 
   bool _hasItemsOn(DateTime day) {
     if (_dueDays.contains(DateTime(day.year, day.month, day.day))) return true;
+    for (final t in _repeatingTasks) {
+      if (RepeatSeries.occursOn(t, day)) return true;
+    }
     for (final r in _repeating) {
       if (_isOnDay(
         dueDate: r.date,
@@ -436,7 +527,11 @@ class _CalendarPageState extends State<CalendarPage> {
         index: _indexOfTask[task] ?? toDoList.indexOf(task),
         isStarred: task.isStarred,
         taskName: task.name,
-        taskCompleted: task.completed,
+        // On the calendar each occurrence has its own done state.
+        taskCompleted:
+            RepeatSeries.isRepeating(task)
+                ? RepeatSeries.isDoneOn(task, selectedDay)
+                : task.completed,
         taskNote: task.note ?? '',
         dueDate: DateTimeUtilsHelper.parseDate(task.dueDate),
         dueTime:
@@ -445,9 +540,11 @@ class _CalendarPageState extends State<CalendarPage> {
                 : null,
         taskCategory: task.category,
         taskPriority: task.priority,
-        repeatType: task.repeatType!,
+        repeatType: task.repeatType ?? 'none',
+        repeatInfo: RepeatInfo.of(task),
+        rrule: task.rrule,
         remainderAmount: task.reminderAmount,
-        remainderType: task.reminderType!,
+        remainderType: task.reminderType ?? 'none',
         onChanged: (index, value) => checkBoxChanged(value, index),
         deleteFunction: (context) => deleteTask(toDoList.indexOf(task)),
         onEdit: (index, taskDetails) => editTask(index, taskDetails),
@@ -467,6 +564,8 @@ class _CalendarPageState extends State<CalendarPage> {
     super.initState();
     db = widget.db;
     toDoList = widget.db.toDoList;
+    // Opening the calendar brings it up to date with the linked calendars.
+    SyncEngine.requestSoon(delay: Duration.zero);
     tasksForSelectedDay =
         toDoList.where((task) => _isTaskOnDay(task, selectedDay)).toList();
     calTasksForSelectedDay = _getCalTasksForDay(selectedDay);

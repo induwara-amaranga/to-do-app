@@ -28,8 +28,9 @@ flutter build apk --debug       # Android debug build
 `flutter test` runs the suite under `test/` (models, utils, services, Hive
 database, providers, components, and `TaskPage`). Shared fixtures live in
 `test/helpers/test_data.dart` (`makeTask`, `TestDb` for a real Hive box in a
-temp dir, `initTestTimeZone`). Not covered: calendar sync, sign-in and
-notification scheduling (they need platform channels). Tests tagged `skip:`
+temp dir, `initTestTimeZone`). Calendar sync logic is covered under `test/sync/` with
+in-memory fake calendars; the real adapters, sign-in and notification
+scheduling are not (they need platform channels). Tests tagged `skip:`
 document known bugs.
 
 **Gradle memory gotcha**: `android/gradle.properties` requests
@@ -95,23 +96,53 @@ rather than going through `DataProvider`'s helpers — that's the current,
 intentional-if-inconsistent pattern; match whichever style the surrounding
 code in a given file already uses rather than "fixing" it in isolation.
 
-### Calendar sync
+### Calendar sync (git-style, `lib/sync/`)
 
-`CordinateCalendars` (`lib/services/cordinate_calendars.dart`) is the fan-out
-entry point: given a `Task`, it pushes add/update/delete to whichever of
-Google/Outlook/local calendars are linked in `db.syncToCalendars`. Each
-provider has its own service with parallel method shapes:
+The app's task list is the hub (single source of truth); each provider's
+"ToDoList" calendar is a remote. `SyncEngine` (`lib/sync/sync_engine.dart`,
+installed in `main.dart`) runs fetch → three-way merge → push per remote:
 
-- `google_calendar_service.dart`, `outlook_calendar_service.dart`,
-  `local_calendar_service.dart`
-- `addOrUpdateEvent`/`addEvent`, `deleteEvent` — push a `Task`'s changes out
-- `importEventsToDB` — pulls provider events in as real, editable `Task`s
-- `importViewOnlyEventsToDB` — pulls provider events in as read-only
-  `CalendarEvent`s into the matching box
-- `syncTasksToCalendar` / `syncTasksFromCalendar(s)` — bulk push/pull
+- `SyncLink` rows (Hive box `syncLinks`, `db.links`) map a task to its event
+  in one calendar and hold the **merge base**: the synced fields both sides
+  had after the last successful sync. `mergeFields` (`merge.dart`) compares
+  base / app / calendar per field; only fields changed on both sides
+  conflict. A task whose fields differ from its base *is* a pending change,
+  so failures retry on the next run and one calendar never blocks another.
+- Adapters implement `CalendarRemote`: `google_remote.dart`,
+  `outlook_remote.dart`, `local_remote.dart`. Every event carries the app's
+  task id (Google private extended property, Outlook single-value extended
+  property, Android `[todo:<id>]` description line), so reinstalls and
+  re-enabling sync match events instead of duplicating them.
+- Screens never push to calendars directly: call
+  `SyncEngine.requestSoon()` (or `CordinateCalendars.*`, which wraps it)
+  after changing tasks. Deleted tasks sit in `db.pendingDeleteIds` during
+  the Undo window so the engine leaves their events alone.
+- `Task.remoteEventIds` is legacy: only the v4 migration reads it.
+- The `*CalTasks` boxes now cache **view-only** calendars only
+  (`refreshViewOnlyCalendars` in each `*_calendar_service.dart`); the
+  ToDoList calendar is never cached there, and `db.isForeignEvent` filters
+  out any linked event, so a task is never shown twice.
 
-`TaskPage.importViewOnly()` drives the pull side on launch and on
-pull-to-refresh.
+- **One-way calendars** (`db.oneWayCalendars`, `OneWayCalendar` in
+  `sync_models.dart`, UI `pages/one_way_calendars_page.dart`, reached from
+  Settings) are separate from two-way sync and use any calendar except the
+  ToDoList one. The same engine runs them: `_mirrorDown` (calendar → app,
+  never writes to the calendar) before the two-way rounds, `_mirrorUp` (app →
+  calendar, overwrites calendar edits, touches only events carrying the app's
+  marker) after. Their links use `remote = "<up|down>:<provider>:<calendarId>"`
+  so they never mix with two-way links. Tasks that came down from a provider
+  are not pushed to that provider's other calendars (it already shows them).
+
+### Repeating tasks
+
+A repeating task is ONE `Task`: `rrule` (RFC 5545 subset, `recurrence.dart`),
+`seriesStart` (anchor, UTC), `exDates` (removed occurrences) and `doneDates`
+(completed occurrences, app-only). `dueDate`/`dueTime` hold the next pending
+occurrence and roll forward on completion (`RepeatSeries` in
+`repeat_series.dart`); occurrences are computed, never copied. Rules are
+evaluated on local wall time (`tz.local`). `repeatType` is kept as a coarse
+label for older screens. Schema v4 folded the old per-occurrence copies
+(`source == "repeat"`) into their series.
 
 Auth is split from sync: `AuthProvider` (`lib/providers/auth_provider.dart`)
 is just a thin bag of sign-in booleans + display name for the UI to watch.

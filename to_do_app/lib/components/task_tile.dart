@@ -4,9 +4,42 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:lottie/lottie.dart';
 import 'package:to_do_app/components/create_task_sheet.dart';
 import 'package:to_do_app/models/settings.dart';
+import 'package:to_do_app/models/task.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 
 import 'package:to_do_app/themes/app_colors.dart';
+
+/// What a repeating task's card shows: the rule in words, the next date,
+/// missed occurrences and the last few occurrences as dots.
+class RepeatInfo {
+  final String summary;
+  final DateTime? nextLocal;
+  final int missed;
+  final int streak;
+  final List<OccurrenceStatus> recent;
+
+  const RepeatInfo({
+    required this.summary,
+    required this.nextLocal,
+    required this.missed,
+    required this.streak,
+    required this.recent,
+  });
+
+  /// Null for one-off tasks.
+  static RepeatInfo? of(Task t) {
+    if (!RepeatSeries.isRepeating(t)) return null;
+    final due = RepeatSeries.dueUtc(t);
+    return RepeatInfo(
+      summary: RepeatSeries.describe(t),
+      nextLocal: t.completed || due == null ? null : RepeatSeries.toWall(due),
+      missed: RepeatSeries.missedCount(t),
+      streak: RepeatSeries.streak(t),
+      recent: RepeatSeries.recent(t),
+    );
+  }
+}
 
 class TaskTile extends StatefulWidget {
   final int index;
@@ -23,6 +56,8 @@ class TaskTile extends StatefulWidget {
   final String taskCategory;
   final String taskPriority;
   final String repeatType;
+  final RepeatInfo? repeatInfo;
+  final String? rrule;
   final String source;
   final int remainderAmount;
   final String remainderType;
@@ -57,6 +92,8 @@ class TaskTile extends StatefulWidget {
     this.taskCategory = "None",
     this.taskPriority = "Low",
     this.repeatType = "daily",
+    this.repeatInfo,
+    this.rrule,
     this.remainderAmount = 0,
     this.remainderType = "minutes",
     this.playCompletionTone = true,
@@ -263,16 +300,26 @@ class _TaskTileState extends State<TaskTile> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        widget.taskName,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          fontSize: 18,
-                          decoration:
-                              _completed
-                                  ? TextDecoration.lineThrough
-                                  : TextDecoration.none,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.taskName,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: 18,
+                              decoration:
+                                  _completed
+                                      ? TextDecoration.lineThrough
+                                      : TextDecoration.none,
+                            ),
+                          ),
+                          if (widget.repeatInfo != null)
+                            _RepeatStrip(
+                              info: widget.repeatInfo!,
+                              settings: widget.settings,
+                            ),
+                        ],
                       ),
                     ),
                     if (widget.isStarred)
@@ -336,6 +383,7 @@ class _TaskTileState extends State<TaskTile> {
                   initialCategory: widget.taskCategory,
                   initialPriority: widget.taskPriority,
                   initialRepeatType: widget.repeatType,
+                  initialRrule: widget.rrule,
                   initialRemainderAmount: widget.remainderAmount,
                   initialRemainderType: widget.remainderType,
                   initialDueDate: widget.dueDate,
@@ -405,7 +453,7 @@ class _TaskTileState extends State<TaskTile> {
           ListTile(
             leading: const Icon(Icons.repeat),
             title: Text(
-              "Repeat: ${widget.repeatType}",
+              "Repeat: ${widget.repeatInfo?.summary ?? widget.repeatType}",
               style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
             ),
           ),
@@ -456,6 +504,7 @@ class _TaskTileState extends State<TaskTile> {
               initialCategory: widget.taskCategory,
               initialPriority: widget.taskPriority,
               initialRepeatType: widget.repeatType,
+                  initialRrule: widget.rrule,
               initialRemainderAmount: widget.remainderAmount,
               initialRemainderType: widget.remainderType,
               initialDueDate: widget.dueDate,
@@ -473,5 +522,104 @@ class _TaskTileState extends State<TaskTile> {
             ),
       );
     }
+  }
+}
+
+
+/// The strip under a repeating task's name: one card per series instead of
+/// a stack of copies.
+class _RepeatStrip extends StatelessWidget {
+  final RepeatInfo info;
+  final AppSettings settings;
+  const _RepeatStrip({required this.info, required this.settings});
+
+  String _nextLabel(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(d.year, d.month, d.day);
+    final diff = day.difference(today).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Tomorrow';
+    return DateTimeUtilsHelper.displayDayMonth(d, settings);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final scheme = Theme.of(context).colorScheme;
+    Widget chip(String text, {Color? bg, Color? fg, IconData? icon}) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg ?? scheme.surface.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: fg ?? colors.accent),
+            const SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: fg ?? scheme.onSurface),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          chip(info.summary, icon: Icons.repeat, fg: colors.accent),
+          if (info.nextLocal != null) chip('Next: ${_nextLabel(info.nextLocal!)}'),
+          if (info.missed > 0)
+            chip(
+              '${info.missed} missed',
+              bg: Colors.red.withValues(alpha: 0.15),
+              fg: Colors.red.shade400,
+            ),
+          if (info.recent.isNotEmpty)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final st in info.recent)
+                  Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.only(right: 3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: switch (st) {
+                        OccurrenceStatus.done => Colors.green.shade500,
+                        OccurrenceStatus.missed => Colors.red.shade300,
+                        OccurrenceStatus.pending => Colors.transparent,
+                      },
+                      border: Border.all(
+                        color: st == OccurrenceStatus.pending
+                            ? colors.muted
+                            : Colors.transparent,
+                      ),
+                    ),
+                  ),
+                if (info.streak > 1) ...[
+                  const SizedBox(width: 4),
+                  Text(
+                    '${info.streak} streak',
+                    style: TextStyle(fontSize: 11, color: colors.muted),
+                  ),
+                ],
+              ],
+            ),
+        ],
+      ),
+    );
   }
 }

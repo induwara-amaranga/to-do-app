@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:to_do_app/components/ringtone_picker.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/pages/one_way_calendars_page.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:to_do_app/providers/data_provider.dart';
@@ -621,6 +622,20 @@ class _SettingsPageState extends State<SettingsPage> {
                 subtitle: 'Connect your calendars',
                 chevron: true,
                 onTap: () => Navigator.pushNamed(context, '/calendarSync'),
+              ),
+              _Row(
+                icon: Icons.swap_vert_rounded,
+                color: 'blue',
+                title: 'One-way Calendars',
+                subtitle: 'Copy tasks to or from a calendar',
+                chevron: true,
+                onTap:
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => OneWayCalendarsPage(db: widget.db),
+                      ),
+                    ),
               ),
               _Row(
                 icon: Icons.dashboard_outlined,

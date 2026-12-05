@@ -1,54 +1,26 @@
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/task.dart';
-import 'package:to_do_app/services/google_calendar_service.dart';
-import 'package:to_do_app/services/local_calendar_service.dart';
-import 'package:to_do_app/services/outlook_calendar_service.dart';
+import 'package:to_do_app/sync/sync_engine.dart';
 
+/// Entry point screens use after changing tasks.
+///
+/// It no longer pushes to each calendar itself (that fan-out stopped at the
+/// first calendar that failed, and pushed blindly). Changes are picked up by
+/// [SyncEngine], which compares every task with what each calendar last
+/// agreed on and fixes whichever side is behind, retrying anything that
+/// failed on the next run.
 class CordinateCalendars {
-  static Future<void> addUpdateTaskToCalendars(
-    ToDoDataBase db,
-    Task task,
-  ) async {
-    String googleCalID = db.syncToCalendars["google"] ?? "none";
-    String outlookCalID = db.syncToCalendars["outlook"] ?? "none";
-    String localCalID = db.syncToCalendars["local"] ?? "none";
-
-    if (db.syncToCalendars["google"] != "none") {
-      await GoogleCalendarService.addOrUpdateEvent(googleCalID, task);
-    }
-    if (db.syncToCalendars["outlook"] != "none") {
-      await OutlookCalendarService.addOrUpdateEvent(outlookCalID, task);
-    }
-    if (db.syncToCalendars["local"] != "none") {
-      await LocalCalendarService.addEvent(localCalID, task);
-    }
+  static void _request() {
+    if (SyncEngine.isInstalled) SyncEngine.instance.requestSync();
   }
 
-  static Future<void> deleteTaskFromCalendars(
-    ToDoDataBase db,
-    Task task,
-  ) async {
-    String googleCalID = db.syncToCalendars["google"] ?? "none";
-    String outlookCalID = db.syncToCalendars["outlook"] ?? "none";
-    String localCalID = db.syncToCalendars["local"] ?? "none";
+  /// A task was created or edited.
+  static Future<void> addUpdateTaskToCalendars(ToDoDataBase db, Task task) async =>
+      _request();
 
-    if (db.syncToCalendars["google"] != "none") {
-      await GoogleCalendarService.deleteEvent(
-        googleCalID,
-        task.remoteEventIds[1],
-      );
-    }
-    if (db.syncToCalendars["outlook"] != "none") {
-      await OutlookCalendarService.deleteEvent(
-        outlookCalID,
-        task.remoteEventIds[2],
-      );
-    }
-    if (db.syncToCalendars["local"] != "none") {
-      await LocalCalendarService.deleteEvent(
-        task.remoteEventIds[0],
-        localCalID,
-      );
-    }
+  /// A task was deleted (after its Undo window closed).
+  static Future<void> deleteTaskFromCalendars(ToDoDataBase db, Task task) async {
+    db.pendingDeleteIds.remove(task.id);
+    _request();
   }
 }

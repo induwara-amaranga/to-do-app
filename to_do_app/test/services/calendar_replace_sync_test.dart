@@ -151,24 +151,37 @@ void main() {
       },
     );
 
-    test('syncing replaces the cache after a successful fetch', () async {
+    test('refreshing replaces the view-only cache after a successful fetch', () async {
       db.syncToCalendars['google'] = 'cal-1';
+      db.viewOnlyCalendars['google'] = {'cal-2'};
       db.googleCalTasks = [makeEvent('old event')];
       GoogleAuthService.calendarApi = gcal.CalendarApi(
         googleClient(status: 200, events: [gEvent('n1', 'New event')]),
       );
-      await GoogleCalendarService.syncTasksFromCalendars(db);
+      await GoogleCalendarService.refreshViewOnlyCalendars(db);
       expect(names(db.googleCalTasks), ['New event']);
+      expect(db.googleCalTasks.single.calendarId, 'cal-2');
+    });
+
+    test('the ToDoList calendar is never cached as view-only events', () async {
+      db.syncToCalendars['google'] = 'cal-1';
+      db.viewOnlyCalendars['google'] = {'cal-1'};
+      GoogleAuthService.calendarApi = gcal.CalendarApi(
+        googleClient(status: 200, events: [gEvent('n1', 'A task')]),
+      );
+      await GoogleCalendarService.refreshViewOnlyCalendars(db);
+      expect(db.googleCalTasks, isEmpty);
     });
 
     test('a failed fetch (offline) keeps the cached events', () async {
       db.syncToCalendars['google'] = 'cal-1';
+      db.viewOnlyCalendars['google'] = {'cal-2'};
       db.googleCalTasks = [makeEvent('cached event')];
       GoogleAuthService.calendarApi = gcal.CalendarApi(
         googleClient(status: 503),
       );
       await expectLater(
-        GoogleCalendarService.syncTasksFromCalendars(db),
+        GoogleCalendarService.refreshViewOnlyCalendars(db),
         throwsA(anything),
       );
       expect(names(db.googleCalTasks), ['cached event']);
@@ -223,7 +236,7 @@ void main() {
       expect(db.toDoList.single, same(unsaved));
     });
 
-    test('recurring instances import once', () async {
+    test('each occurrence of a recurring event is kept on its own date', () async {
       await LocalCalendarService.importViewOnlyEventsToDB(
         [
           _LocalEvent('Gym', 'g1', DateTime(2026, 6, 22, 7)),
@@ -233,7 +246,9 @@ void main() {
         db,
         replace: true,
       );
-      expect(db.localCalTasks.length, 1);
+      // It used to keep only the first, so the series showed on one day.
+      expect(db.localCalTasks.length, 3);
+      expect(db.localCalTasks.every((e) => e.repeatType == 'none'), isTrue);
     });
   });
 

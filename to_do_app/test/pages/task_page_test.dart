@@ -19,7 +19,30 @@ import 'package:to_do_app/providers/sorting_provider.dart';
 import 'package:to_do_app/providers/view_provider.dart';
 import 'package:to_do_app/themes/light_mode.dart';
 
+import 'package:to_do_app/sync/merge.dart';
+import 'package:to_do_app/sync/sync_engine.dart';
+import 'package:to_do_app/sync/sync_models.dart';
+
 import '../helpers/test_data.dart';
+
+/// A calendar that is unreachable (no platform plugins in tests).
+class _UnreachableRemote implements CalendarRemote {
+  _UnreachableRemote(this.key);
+  @override
+  final String key;
+  @override
+  Future<void> prepare() async => throw StateError('$key unavailable in tests');
+  @override
+  Future<List<RemoteEvent>> listAll(String calendarId) => prepare().then((_) => []);
+  @override
+  Future<RemoteEvent> create(String c, Fields f, String id) => throw UnimplementedError();
+  @override
+  Future<RemoteEvent> update(String c, String e, Fields f, String id,
+          {Fields? previous, String? etag}) =>
+      throw UnimplementedError();
+  @override
+  Future<void> delete(String c, String e) => throw UnimplementedError();
+}
 
 /// Renders the real [TaskPage] against an in-memory [ToDoDataBase].
 /// No Hive box is opened, so these tests only exercise display and
@@ -427,11 +450,22 @@ void cacheAndSyncTests() {
   });
 
   group('calendar sync on launch', () {
-    tearDown(AppStartup.reset);
+    tearDown(() {
+      AppStartup.reset();
+      SyncEngine.uninstall();
+    });
 
     _MemoryDb linked() {
       final db = memoryDb([]);
       db.syncToCalendars = {'local': 'L', 'google': 'G', 'outlook': 'O'};
+      SyncEngine.install(
+        SyncEngine(
+          db: db,
+          remotes: {
+            for (final k in ['google', 'outlook', 'local']) k: _UnreachableRemote(k),
+          },
+        ),
+      );
       return db;
     }
 

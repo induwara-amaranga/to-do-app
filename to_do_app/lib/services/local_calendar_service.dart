@@ -442,25 +442,20 @@ class LocalCalendarService {
     }
   }
 
-  static Future<void> syncTasksToCalendar(
-    ToDoDataBase db,
-    String calendarID,
-  ) async {
-    //final calendar = await ensureToDoListCalendar();
-    final tasksToSync = List<Task>.from(db.toDoList);
-    for (var task in tasksToSync) {
-      if (task.source == "repeat") continue;
-      try {
-        await addEvent(calendarID, task);
-      } catch (_) {}
-    }
-  }
 
-  static Future<void> syncTasksFromCalendar(ToDoDataBase db) async {
-    final calID = db.syncToCalendars["local"];
-    //db.localCalTasks.removeWhere((t) => t[14] == calID);
-    List<dynamic> events = await getEvents(calID);
-    await importViewOnlyEventsToDB(events, db, replace: true);
+
+  /// Refreshes the cache of every view-only device calendar (never the
+  /// ToDoList calendar, whose events are the app's own tasks). Everything is
+  /// read before the cache is replaced.
+  static Future<void> refreshViewOnlyCalendars(ToDoDataBase db) async {
+    final syncCal = db.syncToCalendars["local"];
+    final ids =
+        db.viewOnlyCalendars["local"]!.where((c) => c != syncCal).toList();
+    final all = <dynamic>[];
+    for (final id in ids) {
+      all.addAll(await getEvents(id));
+    }
+    await importViewOnlyEventsToDB(all, db, replace: true);
   }
 
   ///
@@ -479,20 +474,10 @@ class LocalCalendarService {
       return;
     }
 
-    // Recurring events expand into many instances with the same eventId.
-    // Keep only the earliest instance per eventId so we import the start date.
-    final Map<String, dynamic> earliestByEventId = {};
+    // A recurring event comes back once per occurrence (same eventId,
+    // different start). Every occurrence is kept on its own date; keeping
+    // only the earliest made a series show on its first day alone.
     for (final event in events) {
-      if (event.start == null || event.eventId == null) continue;
-      final existing = earliestByEventId[event.eventId];
-      if (existing == null ||
-          (event.start as DateTime).isBefore(existing.start as DateTime)) {
-        earliestByEventId[event.eventId] = event;
-      }
-    }
-    final deduplicatedEvents = earliestByEventId.values.toList();
-
-    for (final event in deduplicatedEvents) {
       if (event.start == null) continue;
 
       // Convert event start to UTC; strip milliseconds/Z from time part
@@ -511,7 +496,8 @@ class LocalCalendarService {
         'dueTime': dueTime,
         'taskCategory': 'None',
         'taskPriority': 'Low',
-        'repeatType': _repeatTypeFromRule(event.recurrenceRule),
+        // Already one entry per occurrence: not expanded again on screen.
+        'repeatType': 'none',
         'remainderAmount': 10,
         'remainderType': 'none',
         'isStarred': false,
@@ -521,9 +507,12 @@ class LocalCalendarService {
         'eventId': event.eventId,
       };
 
-      // Find if this event already exists
+      // The same occurrence (same event, same start) already cached?
       final existingIndex = db.localCalTasks.indexWhere(
-        (task) => task.remoteEventId == event.eventId,
+        (task) =>
+            task.remoteEventId == event.eventId &&
+            task.dueDate == dueDate &&
+            task.dueTime == dueTime,
       );
 
       if (existingIndex != -1) {

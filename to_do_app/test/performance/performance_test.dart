@@ -27,7 +27,7 @@ import 'package:to_do_app/providers/view_provider.dart';
 import 'package:to_do_app/services/filter_tasks_service.dart';
 import 'package:to_do_app/services/past_task_cleanup.dart';
 import 'package:to_do_app/services/group_tasks_service.dart';
-import 'package:to_do_app/services/repeat_task.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/services/search_tasks.dart';
 import 'package:to_do_app/services/sort_tasks_service.dart';
 import 'package:to_do_app/themes/light_mode.dart';
@@ -485,23 +485,21 @@ void main() {
     test(
       '100 daily tasks, each a year behind',
       () async {
-        final ctx = _FakeContext();
         for (var i = 0; i < 100; i++) {
           env.db.toDoList.add(
             makeTask('daily $i', dueDate: utcDay(-365), repeatType: 'daily'),
           );
         }
-        final ms = await measureAsync(
-          'createPendingRepeatTasks (~36k adds)',
-          () async {
-            RepeatTask.createPendingRepeatTasks(env.db, ctx);
-            await pumpEventQueue(times: 60000);
-          },
-        );
-        // ~366 occurrences x 100 tasks. The duplicate check is a set lookup;
-        // a list scan per occurrence would be ~36,000 x 36,000 comparisons.
-        expect(env.db.toDoList.length, greaterThan(30000));
-        expect(ms, lessThan(60000));
+        final ms = await measureAsync('launch catch-up of 100 series', () async {
+          for (final t in env.db.toDoList) {
+            RepeatSeries.catchUp(t);
+          }
+        });
+        // A series is one task: catching up moves its due date and adds
+        // nothing (the old code appended ~36,000 copies here).
+        expect(env.db.toDoList.length, 100);
+        expect(env.db.toDoList.every((t) => t.dueDate!.compareTo(utcDay(-1)) >= 0), isTrue);
+        expect(ms, lessThan(5000));
       },
       timeout: const Timeout(Duration(minutes: 3)),
     );
@@ -620,4 +618,3 @@ void main() {
   });
 }
 
-class _FakeContext extends Fake implements BuildContext {}
