@@ -11,11 +11,15 @@ class MyDrawer extends StatefulWidget {
   final VoidCallback onImported;
   final String? filePath;
   final ToDoDataBase db;
+
+  /// Opens the Daily plan screen; null hides the item.
+  final VoidCallback? onOpenDailyPlan;
   MyDrawer({
     super.key,
     required this.filePath,
     required this.onImported,
     required this.db,
+    this.onOpenDailyPlan,
   });
 
   @override
@@ -149,6 +153,17 @@ class _MyDrawerState extends State<MyDrawer> {
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
             child: Column(
               children: [
+                if (widget.onOpenDailyPlan != null) ...[
+                  _DrawerItem(
+                    icon: Icons.wb_sunny_outlined,
+                    title: "Today's plan",
+                    onTap: () {
+                      Navigator.pop(context); // close drawer first
+                      widget.onOpenDailyPlan!();
+                    },
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 _DrawerItem(
                   icon: Icons.settings,
                   title: "Settings",

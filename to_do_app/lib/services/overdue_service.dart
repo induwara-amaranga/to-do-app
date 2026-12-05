@@ -1,6 +1,7 @@
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/sync/repeat_series.dart';
+import 'package:to_do_app/utils/task_days.dart';
 
 /// A task's due date and time before "Move to today", so Undo can put it back.
 typedef OverdueUndo = ({String id, String? dueDate, String? dueTime});
@@ -12,10 +13,8 @@ class OverdueService {
   /// Whether [t] is an open one-off task due before today (user's zone).
   static bool isOverdue(Task t, {DateTime? nowUtc}) {
     if (t.completed || RepeatSeries.ruleOf(t) != null) return false;
-    final due = RepeatSeries.dueUtc(t);
-    if (due == null) return false;
-    final today = _day(RepeatSeries.toWall(nowUtc ?? DateTime.now().toUtc()));
-    return _day(RepeatSeries.toWall(due)).isBefore(today);
+    final day = TaskDays.dueDay(t);
+    return day != null && day.isBefore(TaskDays.today(nowUtc: nowUtc));
   }
 
   static List<Task> overdue(Iterable<Task> tasks, {DateTime? nowUtc}) =>
@@ -29,25 +28,13 @@ class OverdueService {
     DateTime? nowUtc,
   }) async {
     final now = nowUtc ?? DateTime.now().toUtc();
-    final today = _day(RepeatSeries.toWall(now));
+    final today = TaskDays.today(nowUtc: now);
     final undo = <OverdueUndo>[];
     final moved = <Task>[];
     for (final t in tasks) {
       if (!isOverdue(t, nowUtc: now)) continue;
       undo.add((id: t.id, dueDate: t.dueDate, dueTime: t.dueTime));
-      String two(int v) => v.toString().padLeft(2, '0');
-      String date(DateTime d) =>
-          '${d.year.toString().padLeft(4, '0')}-${two(d.month)}-${two(d.day)}';
-      if (t.dueTime == null || t.dueTime!.isEmpty) {
-        t.dueDate = date(today); // no time of day: just the day moves
-      } else {
-        final wall = RepeatSeries.toWall(RepeatSeries.dueUtc(t)!);
-        final utc = RepeatSeries.fromWall(
-          DateTime(today.year, today.month, today.day, wall.hour, wall.minute),
-        );
-        t.dueDate = date(utc);
-        t.dueTime = '${two(utc.hour)}:${two(utc.minute)}';
-      }
+      TaskDays.setDay(t, today);
       moved.add(t);
     }
     if (moved.isNotEmpty) await db.saveTasksAt(moved.map(db.toDoList.indexOf));
@@ -68,5 +55,4 @@ class OverdueService {
     return restored;
   }
 
-  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 }

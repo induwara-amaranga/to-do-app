@@ -10,6 +10,8 @@ import 'package:to_do_app/components/edit_subtask_dialog.dart';
 import 'package:to_do_app/components/form_controls.dart';
 import 'package:intl/intl.dart';
 import 'package:to_do_app/services/quick_add_parser.dart';
+import 'package:to_do_app/components/template_picker.dart';
+import 'package:to_do_app/models/task_template.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 
@@ -39,6 +41,10 @@ class CreateTaskSheet extends StatefulWidget {
   final String initialRemainderType;
   final String firstDayOfWeek;
 
+  /// Saved templates for "From template" (new tasks only); null hides it.
+  final List<TaskTemplate> Function()? loadTemplates;
+  final void Function(String id)? onDeleteTemplate;
+
   const CreateTaskSheet({
     super.key,
     required this.isStarred,
@@ -52,6 +58,8 @@ class CreateTaskSheet extends StatefulWidget {
     this.initialRemainderAmount = 0,
     this.initialRemainderType = "minutes",
     this.firstDayOfWeek = "System Default",
+    this.loadTemplates,
+    this.onDeleteTemplate,
     required this.taskName,
     required this.taskNote,
     required this.initialSubtasks,
@@ -123,6 +131,48 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
     _isStarred = widget.isStarred;
     // Quick add: typing "Gym every Mon 7pm" offers to fill in the fields.
     if (_isNewTask) taskNameController.addListener(_onNameChanged);
+  }
+
+  // ── Templates ─────────────────────────────────────────────────────────────
+
+  Future<void> _pickTemplate() async {
+    final load = widget.loadTemplates;
+    if (load == null) return;
+    final t = await showTemplatePicker(
+      context,
+      load: load,
+      onDelete: widget.onDeleteTemplate ?? (_) {},
+    );
+    if (t == null || !mounted) return;
+    _applyTemplate(t);
+  }
+
+  /// Fills everything but the due date from [t].
+  void _applyTemplate(TaskTemplate t) {
+    setState(() {
+      taskNameController.text = t.taskName;
+      taskNoteController.text = t.note;
+      if (widget.categoryTypes.contains(t.category)) _selectedCategory = t.category;
+      if (widget.priorityTypes.contains(t.priority)) _selectedPriority = t.priority;
+      if (t.reminderAmount >= 0 && widget.remainderTypes.contains(t.reminderType)) {
+        reminderAmountController.text = t.reminderAmount.toString();
+        _selectedRemainderType = t.reminderType;
+      }
+      final rule = RRule.tryParse(t.rrule);
+      if (rule != null &&
+          rule.toString() != RRule.fromRepeatType(rule.repeatType).toString()) {
+        _selectedRepeatType = _custom;
+        _customRrule = rule.toString();
+      } else if (widget.repeatTypes.contains(t.repeatType)) {
+        _selectedRepeatType = t.repeatType;
+        _customRrule = null;
+      }
+      _addedSubtasks = [
+        for (final s in t.subtasks)
+          {'name': s, 'dueDate': null, 'dueTime': null, 'completed': false},
+      ];
+      _quickAdd = null;
+    });
   }
 
   // ── Quick add ─────────────────────────────────────────────────────────────
@@ -427,6 +477,17 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                             color: cs.onSurface,
                           ),
                         ),
+                        if (_isNewTask &&
+                            widget.loadTemplates != null &&
+                            widget.loadTemplates!().isNotEmpty)
+                          Center(
+                            child: TextButton.icon(
+                              key: const ValueKey('from_template'),
+                              onPressed: _pickTemplate,
+                              icon: const Icon(Icons.bookmark_outline, size: 18),
+                              label: const Text('From template'),
+                            ),
+                          ),
                         const SizedBox(height: 20),
 
                         // --- task name + AI ---

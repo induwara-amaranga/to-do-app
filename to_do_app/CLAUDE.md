@@ -221,6 +221,27 @@ before today (user's zone) to today at the same time, with Undo; its button
 sits on the task list's "missed" group. Default grouping compares wall-clock
 dates in `tz.local`, not the stored UTC dates.
 
+Which day a task is due on (user's zone; a date without a time is taken as
+written) and moving it to another day go through `TaskDays`
+(`utils/task_days.dart`); grouping, overdue and the daily plan all use it.
+
+### Daily plan, templates, AI steps
+
+- `DailyPlanPage` (`pages/daily_plan_page.dart`, logic in
+  `services/daily_plan_service.dart`): today / overdue / up to 5 suggestions
+  (one-off tasks due within 7 days or undated; starred and high priority
+  first), with "Do today", "All to today" and Move. Opened by the morning
+  plan notification (payload `NotificationService.dailyPlanPayload`, routed
+  via `onOpenDailyPlan` / `pendingOpenDailyPlan` to the main `TaskPage`) and
+  from the drawer.
+- Templates (`models/task_template.dart`, meta key `taskTemplates`):
+  everything but the due date, subtasks unticked. Saved from a task's ⋮
+  menu; used from "From template" in the new-task sheet or by long-pressing
+  the + button (adds the task at once, due on the default due day).
+- "Split into steps" (task ⋮ menu): `AiBreakdown` asks the existing AI
+  endpoint (`AiTaskService`) and reads `tasks[0].subtasks`; the user ticks
+  which to keep in `SplitStepsSheet`.
+
 ### Settings
 
 `AppSettings` (`lib/models/settings.dart`) is an immutable value class

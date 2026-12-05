@@ -148,6 +148,13 @@ class NotificationService {
   static void Function(String taskId)? onMarkDone;
   static String? pendingDoneTaskId;
 
+  /// What the morning plan notification carries; tapping it opens the
+  /// Daily plan screen ([onOpenDailyPlan], set by the task list, or
+  /// [pendingOpenDailyPlan] until it is).
+  static const dailyPlanPayload = '{"open":"daily_plan"}';
+  static VoidCallback? onOpenDailyPlan;
+  static bool pendingOpenDailyPlan = false;
+
   static Future<void> init() async {
     //init timezone handling
     //tz.initializeTimeZones();
@@ -559,6 +566,15 @@ class NotificationService {
 
   static Future<void> handleResponse(NotificationResponse response) async {
     try {
+      if (response.payload == dailyPlanPayload) {
+        final open = onOpenDailyPlan;
+        if (open != null) {
+          open();
+        } else {
+          pendingOpenDailyPlan = true;
+        }
+        return;
+      }
       final p = ReminderPayload.decode(response.payload);
       if (p == null || p.taskId.isEmpty) return;
       switch (response.actionId) {
@@ -671,6 +687,7 @@ class NotificationService {
       minute: 30,
       title: "Good morning! ☀️",
       body: "Here's your plan for today. Tap to review your tasks.",
+      payload: dailyPlanPayload,
     );
     await _scheduleOrCancelDaily(
       db: db,
@@ -700,6 +717,7 @@ class NotificationService {
     required int minute,
     required String title,
     required String body,
+    String? payload,
   }) async {
     if (!enabled) {
       await cancelNotification(id);
@@ -734,6 +752,7 @@ class NotificationService {
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.wallClockTime,
         matchDateTimeComponents: DateTimeComponents.time, // repeats daily
+        payload: payload,
       );
     } catch (_) {}
   }

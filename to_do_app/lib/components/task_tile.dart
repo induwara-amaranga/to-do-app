@@ -70,6 +70,10 @@ class TaskTile extends StatefulWidget {
   final bool playCompletionAnimation;
   final AppSettings settings;
 
+  /// Menu actions; each item is shown only when its callback is set.
+  final VoidCallback? onSplitIntoSteps;
+  final VoidCallback? onSaveAsTemplate;
+
   const TaskTile({
     super.key,
     required this.source,
@@ -99,6 +103,8 @@ class TaskTile extends StatefulWidget {
     this.playCompletionTone = true,
     this.playCompletionAnimation = true,
     this.settings = const AppSettings(),
+    this.onSplitIntoSteps,
+    this.onSaveAsTemplate,
   });
 
   @override
@@ -341,6 +347,16 @@ class _TaskTileState extends State<TaskTile> {
                               value: 'Edit',
                               child: Text('Edit'),
                             ),
+                            if (widget.onSplitIntoSteps != null)
+                              const PopupMenuItem(
+                                value: 'Split',
+                                child: Text('Split into steps'),
+                              ),
+                            if (widget.onSaveAsTemplate != null)
+                              const PopupMenuItem(
+                                value: 'Template',
+                                child: Text('Save as template'),
+                              ),
                           ],
                     ),
                   ],
@@ -463,6 +479,8 @@ class _TaskTileState extends State<TaskTile> {
   }
 
   void _handleMenuSelection(String value) {
+    if (value == 'Split') return widget.onSplitIntoSteps?.call();
+    if (value == 'Template') return widget.onSaveAsTemplate?.call();
     if (value == "Star") {
       widget.onEdit?.call(widget.index, {
         'isStarred': (!widget.isStarred).toString(),

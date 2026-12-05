@@ -4,6 +4,7 @@ import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/settings.dart';
 import 'package:to_do_app/models/sub_task.dart';
 import 'package:to_do_app/models/task.dart';
+import 'package:to_do_app/models/task_template.dart';
 import 'package:to_do_app/sync/recurrence.dart';
 import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/sync/sync_models.dart';
@@ -418,6 +419,26 @@ class ToDoDataBase {
   /// Hourly calendar sync while the app is closed. On by default.
   bool get backgroundSync => _metaBox.get('backgroundSync') != false;
   set backgroundSync(bool on) => _metaBox.put('backgroundSync', on);
+
+  // ─── Task templates ──────────────────────────────────────────────────
+
+  /// Saved templates, newest first. Empty when the data isn't open (some
+  /// widget tests).
+  List<TaskTemplate> get taskTemplates {
+    if (!Hive.isBoxOpen(_boxMeta)) return [];
+    final raw = _metaBox.get('taskTemplates');
+    return raw is List
+        ? raw.map(TaskTemplate.fromMap).whereType<TaskTemplate>().toList()
+        : [];
+  }
+
+  void saveTaskTemplates(List<TaskTemplate> templates) =>
+      _metaBox.put('taskTemplates', [for (final t in templates) t.toMap()]);
+
+  void addTaskTemplate(TaskTemplate t) => saveTaskTemplates([t, ...taskTemplates]);
+
+  void removeTaskTemplate(String id) =>
+      saveTaskTemplates(taskTemplates.where((t) => t.id != id).toList());
 
   // ─── Reminders a sync moved ──────────────────────────────────────────
 

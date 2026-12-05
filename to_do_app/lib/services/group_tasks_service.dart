@@ -1,18 +1,14 @@
 import 'dart:collection';
 import 'package:to_do_app/models/grouping_mode.dart';
 import 'package:to_do_app/models/task.dart';
-import 'package:to_do_app/sync/repeat_series.dart';
+import 'package:to_do_app/utils/task_days.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 
 class GroupTasksService {
   /// The task's due day in the user's zone (dates are stored in UTC, so the
   /// stored date can be a day off near midnight). 1971 when it has none.
-  static DateTime _wallDay(Task task) {
-    final due = RepeatSeries.dueUtc(task);
-    if (due == null) return DateTime(1971, 01, 01);
-    final w = RepeatSeries.toWall(due);
-    return DateTime(w.year, w.month, w.day);
-  }
+  static DateTime _wallDay(Task task) =>
+      TaskDays.dueDay(task) ?? DateTime(1971, 01, 01);
 
   static Map<String, List<Task>> groupTasksByMode(
     List<Task> tasksOfThisTab,
@@ -22,8 +18,7 @@ class GroupTasksService {
     switch (mode) {
       case GroupingMode.Default:
         // "Today" is the user's today, in their zone.
-        final wallNow = RepeatSeries.toWall(DateTime.now().toUtc());
-        final today = DateTime(wallNow.year, wallNow.month, wallNow.day, 23, 59, 59);
+        final today = TaskDays.today().add(const Duration(hours: 23, minutes: 59, seconds: 59));
         if (isCompleted) {
           Map<String, List<Task>> grouped = {
             "today": [],

@@ -31,6 +31,11 @@ import 'package:provider/provider.dart';
 import 'package:to_do_app/services/notification_service.dart';
 import 'package:to_do_app/services/reminder_rescheduler.dart';
 import 'package:to_do_app/services/overdue_service.dart';
+import 'package:to_do_app/services/ai_breakdown.dart';
+import 'package:to_do_app/components/split_steps_sheet.dart';
+import 'package:to_do_app/components/template_picker.dart';
+import 'package:to_do_app/models/task_template.dart';
+import 'package:to_do_app/pages/daily_plan_page.dart';
 import 'package:to_do_app/services/outlook_calendar_service.dart';
 import 'package:to_do_app/services/outlook_sign.dart';
 import 'package:to_do_app/services/app_startup.dart';
@@ -524,8 +529,14 @@ class _TaskPageState extends State<TaskPage>
       if (widget.updateMissedTasks) unawaited(DriveBackup.autoBackupIfDue(db));
     });
 
-    // The Done button on a reminder. Only the main list handles it.
+    // The Done button on a reminder, and the morning plan notification.
+    // Only the main list handles them.
     if (widget.updateMissedTasks) {
+      NotificationService.onOpenDailyPlan = _openDailyPlan;
+      if (NotificationService.pendingOpenDailyPlan) {
+        NotificationService.pendingOpenDailyPlan = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openDailyPlan());
+      }
       NotificationService.onMarkDone = _completeFromNotification;
       final pending = NotificationService.pendingDoneTaskId;
       if (pending != null) {
@@ -624,6 +635,9 @@ class _TaskPageState extends State<TaskPage>
     if (NotificationService.onMarkDone == _completeFromNotification) {
       NotificationService.onMarkDone = null;
     }
+    if (NotificationService.onOpenDailyPlan == _openDailyPlan) {
+      NotificationService.onOpenDailyPlan = null;
+    }
     _scrollController.dispose();
     _isDuringAnimation.dispose();
     _tabController.dispose();
@@ -658,6 +672,7 @@ class _TaskPageState extends State<TaskPage>
     return Scaffold(
       drawer: MyDrawer(
         db: db,
+        onOpenDailyPlan: _openDailyPlan,
         filePath: widget.filePath,
         onImported: () {
           db.loadData();
@@ -761,7 +776,10 @@ class _TaskPageState extends State<TaskPage>
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          FloatingActionButton(
+          GestureDetector(
+            // Long press: a new task from a template, in one tap.
+            onLongPress: _createFromTemplate,
+            child: FloatingActionButton(
             heroTag: "Add_Task",
             tooltip: 'Add task',
             onPressed:
@@ -796,6 +814,8 @@ class _TaskPageState extends State<TaskPage>
                         initialRemainderType:
                             db.settings.reminderTypeNormalized,
                         firstDayOfWeek: db.settings.firstDayOfWeek,
+                        loadTemplates: () => db.taskTemplates,
+                        onDeleteTemplate: db.removeTaskTemplate,
                       ),
                 ),
             backgroundColor: context.appColors.accent,
@@ -804,6 +824,7 @@ class _TaskPageState extends State<TaskPage>
               borderRadius: BorderRadius.circular(30),
             ),
             child: const Icon(Icons.add_rounded),
+          ),
           ),
           const SizedBox(height: 10),
           // AnimatedSwitcher hides the FAB cleanly during completion animation
@@ -1248,7 +1269,99 @@ class _TaskPageState extends State<TaskPage>
       playCompletionTone: db.settings.completionTone,
       playCompletionAnimation: db.settings.completionAnimation,
       settings: db.settings,
+      onSplitIntoSteps: () => _splitIntoSteps(task),
+      onSaveAsTemplate: () => _saveAsTemplate(task),
     );
+  }
+
+  // ── Templates, AI steps, daily plan ───────────────────────────────────────
+
+  Future<void> _saveAsTemplate(Task task) async {
+    final label = await showDialog<String>(
+      context: context,
+      builder: (_) => _TemplateNameDialog(task: task),
+    );
+    if (label == null || !mounted) return;
+    final template = TaskTemplate.fromTask(task, label: label);
+    db.addTaskTemplate(template);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          'Saved template "${template.label}". Long-press + to use it.',
+        ),
+      ),
+    );
+  }
+
+  /// Long press on +: picks a template and adds the task at once, due on the
+  /// default due day.
+  Future<void> _createFromTemplate() async {
+    final t = await showTemplatePicker(
+      context,
+      load: () => db.taskTemplates,
+      onDelete: db.removeTaskTemplate,
+      title: 'New task from template',
+    );
+    if (t == null || !mounted) return;
+    final day =
+        DateTimeUtilsHelper.initialDueDateFromSetting(db.settings.defaultDueDate) ??
+        DateTime.now();
+    final utc = DateTimeUtilsHelper.toUtcUsingLocal(
+      DateTime(day.year, day.month, day.day, 23, 59),
+    );
+    saveNewTask(
+      t.toTaskDetails(
+        dueDate: DateTimeUtilsHelper.formatDate(utc),
+        dueTime: DateTimeUtilsHelper.formatTime(utc),
+      ),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text('Added "${t.taskName}" from template'),
+      ),
+    );
+  }
+
+  /// Asks the AI for steps and adds the ones the user keeps as subtasks.
+  Future<void> _splitIntoSteps(Task task) async {
+    final picked = await showSplitStepsSheet(
+      context,
+      taskName: task.name,
+      load: () => AiBreakdown.suggestSteps(task),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    task.subtasks = [...task.subtasks, for (final n in picked) SubTask(name: n)];
+    final i = db.toDoList.indexOf(task);
+    if (i >= 0) await db.saveTaskAt(i);
+    if (!mounted) return;
+    _tasksChanged();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          picked.length == 1 ? 'Added 1 step' : 'Added ${picked.length} steps',
+        ),
+      ),
+    );
+  }
+
+  /// The morning plan screen (from the notification or the drawer).
+  Future<void> _openDailyPlan() async {
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DailyPlanPage(db: db, onComplete: _completeFromPlan),
+      ),
+    );
+    if (mounted) _tasksChanged();
+  }
+
+  Future<void> _completeFromPlan(Task task) async {
+    final i = db.toDoList.indexOf(task);
+    if (i >= 0 && !task.completed) checkBoxChanged(true, i);
   }
 
   void _toggleCalendarEvents() {
@@ -1722,6 +1835,61 @@ class _TaskPageState extends State<TaskPage>
           },
         ),
       ),
+    );
+  }
+}
+
+/// Asks for a template's name. Owns its text controller, so it is disposed
+/// only after the dialog's closing animation.
+class _TemplateNameDialog extends StatefulWidget {
+  final Task task;
+  const _TemplateNameDialog({required this.task});
+
+  @override
+  State<_TemplateNameDialog> createState() => _TemplateNameDialogState();
+}
+
+class _TemplateNameDialogState extends State<_TemplateNameDialog> {
+  late final _controller = TextEditingController(text: widget.task.name);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = widget.task.subtasks.length;
+    return AlertDialog(
+      title: const Text('Save as template'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: const ValueKey('template_name'),
+            controller: _controller,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Template name'),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            steps == 0
+                ? 'Keeps the name, note, category, priority, reminder and repeat.'
+                : 'Keeps the name, note, $steps step${steps == 1 ? '' : 's'}, '
+                    'category, priority, reminder and repeat.',
+            style: const TextStyle(fontSize: 13),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _controller.text),
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }
