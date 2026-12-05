@@ -24,11 +24,10 @@ import 'services/notification_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:to_do_app/config/app_config.dart';
 import 'package:to_do_app/services/app_startup.dart';
-import 'package:to_do_app/sync/google_remote.dart';
-import 'package:to_do_app/sync/local_remote.dart';
-import 'package:to_do_app/sync/outlook_remote.dart';
 import 'package:to_do_app/sync/sync_engine.dart';
-import 'package:to_do_app/sync/sync_models.dart';
+import 'package:to_do_app/services/background_sync.dart';
+import 'package:to_do_app/services/reminder_rescheduler.dart';
+import 'package:to_do_app/services/sync_setup.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 final ToDoDataBase db = ToDoDataBase();
@@ -84,6 +83,9 @@ Future<void> _initServices(AuthProvider auth, DataProvider data) async {
   await AppStartup.guard(
     () => NotificationService.scheduleDailySummaryNotifications(db),
   );
+  // Reminders of tasks a sync moved (also from a background sync).
+  await AppStartup.guard(() => ReminderRescheduler.run(db));
+  await AppStartup.guard(() => BackgroundSync.configure(db));
 }
 
 void main() async {
@@ -92,7 +94,10 @@ void main() async {
 
   // Only what the first screen needs: local data.
   await Hive.initFlutter();
+  // A background sync may have the boxes open in this process: stop it first.
+  await BackgroundSync.waitForBackgroundRun();
   await db.openBoxes();
+  BackgroundSync.registerApp();
   path = db.boxPath;
 
   if (db.isFreshInstall) {
@@ -112,23 +117,15 @@ void main() async {
 
   // Git-style calendar sync: the app is the hub, each calendar's ToDoList
   // calendar a remote. Screens call requestSync() after edits.
-  EventMarker.installId = db.installId;
-  final engine = SyncEngine(
-    db: db,
-    remotes: {
-      'google': GoogleRemote(),
-      'outlook': OutlookRemote(),
-      'local': LocalRemote(),
-    },
-  )
+  final engine = SyncSetup.createEngine(db)
     ..onHubChanged = dataProvider.markTasksChanged
     ..onStart = calendarSyncProvider.startSync
     ..onFinish = (_) {
       calendarSyncProvider.finishSync();
-    }
-    ..cancelNotifications = (ids) async {
-      for (final id in ids) {
-        await NotificationService.cancelNotification(id);
+      // A calendar moved some tasks: their reminders follow (once the
+      // notification plugin is ready).
+      if (db.remindersToReschedule.isNotEmpty) {
+        AppStartup.ready.then((_) => ReminderRescheduler.run(db));
       }
     };
   SyncEngine.install(engine);

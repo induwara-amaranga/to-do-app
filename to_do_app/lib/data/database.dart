@@ -375,6 +375,74 @@ class ToDoDataBase {
   set lastBackupAt(DateTime? t) =>
       _metaBox.put('lastBackupAt', t?.toUtc().toIso8601String());
 
+  // ─── Sync status (Sync status screen) ───────────────────────────────
+
+  /// Per calendar: last successful sync and last error.
+  Map<String, SyncStatus> get syncStatuses {
+    final raw = _metaBox.get('syncStatus');
+    if (raw is! Map) return {};
+    return {
+      for (final e in raw.entries)
+        e.key.toString(): SyncStatus.fromMap(e.key.toString(), e.value),
+    };
+  }
+
+  /// Whether any calendar's last sync failed (the dot on the Settings row).
+  /// False when the data isn't open (some widget tests).
+  bool get hasSyncProblems =>
+      Hive.isBoxOpen(_boxMeta) && syncStatuses.values.any((s) => s.hasError);
+
+  void saveSyncStatuses(Map<String, SyncStatus> statuses) => _metaBox.put(
+    'syncStatus',
+    {for (final s in statuses.values) s.key: s.toMap()},
+  );
+
+  /// Conflicts settled by recent syncs, newest first.
+  List<SyncConflict> get syncConflicts {
+    final raw = _metaBox.get('syncConflicts');
+    return raw is List
+        ? raw.map(SyncConflict.fromMap).whereType<SyncConflict>().toList()
+        : [];
+  }
+
+  static const _maxConflicts = 30;
+
+  void addSyncConflicts(Iterable<SyncConflict> added) {
+    if (added.isEmpty) return;
+    final all = [...added, ...syncConflicts].take(_maxConflicts);
+    _metaBox.put('syncConflicts', [for (final c in all) c.toMap()]);
+  }
+
+  void clearSyncConflicts() => _metaBox.delete('syncConflicts');
+
+  /// Hourly calendar sync while the app is closed. On by default.
+  bool get backgroundSync => _metaBox.get('backgroundSync') != false;
+  set backgroundSync(bool on) => _metaBox.put('backgroundSync', on);
+
+  // ─── Reminders a sync moved ──────────────────────────────────────────
+
+  /// Ids of tasks whose reminders a sync cancelled because a calendar moved
+  /// the task. Their reminders are scheduled again for the new time as soon
+  /// as the app can (after the sync, or on the next resume).
+  Set<String> get remindersToReschedule {
+    final raw = _metaBox.get('remindersToReschedule');
+    return raw is List ? raw.whereType<String>().toSet() : {};
+  }
+
+  void addReminderToReschedule(String taskId) {
+    final ids = remindersToReschedule;
+    if (ids.add(taskId)) _metaBox.put('remindersToReschedule', ids.toList());
+  }
+
+  void removeRemindersToReschedule(Iterable<String> taskIds) {
+    final ids = remindersToReschedule..removeAll(taskIds);
+    if (ids.isEmpty) {
+      _metaBox.delete('remindersToReschedule');
+    } else {
+      _metaBox.put('remindersToReschedule', ids.toList());
+    }
+  }
+
   void saveOneWayCalendars() => _metaBox.put(
     'oneWayCalendars',
     [for (final c in oneWayCalendars) c.toMap()],
@@ -602,6 +670,13 @@ class ToDoDataBase {
   }
 
   // ─── Migration ──────────────────────────────────────────────────────────
+
+  /// Whether the data on disk exists and needs no migration. Background
+  /// work checks this first and leaves migrations to the app itself.
+  static Future<bool> diskSchemaIsCurrent() async {
+    final meta = await Hive.openBox(_boxMeta);
+    return meta.get('schemaVersion') == kCurrentSchemaVersion;
+  }
 
   /// Brings stored data up to [kCurrentSchemaVersion]. Await it before the
   /// first screen so the v4 rewrite is on disk.

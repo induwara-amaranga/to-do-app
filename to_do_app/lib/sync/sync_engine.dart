@@ -74,6 +74,19 @@ class SyncEngine {
   VoidCallback? onStart;
   void Function(SyncReport report)? onFinish;
 
+  /// Whether a failed calendar's error is saved for the Sync status screen.
+  /// Background runs turn it off: a silent sign-in that only works with the
+  /// app open is not an error the user needs to fix.
+  bool recordErrors = true;
+
+  /// Turns an error into (kind, detail) for [SyncStatus]; injected so the
+  /// engine stays free of plugin code. Default: kind 'other'.
+  ({String kind, String detail}) Function(String key, Object error)? classifyError;
+
+  /// Checked between calendars; true ends the run early (the app opening
+  /// while a background sync runs). What was done is kept.
+  bool Function()? shouldStop;
+
   static const _uuid = Uuid();
   Future<SyncReport>? _running;
   bool _again = false;
@@ -127,9 +140,13 @@ class SyncEngine {
     if (targets.isEmpty && oneWay.isEmpty) return report;
     onStart?.call();
     final failed = <String>{};
+    final done = <String>{};
+    bool stop() => shouldStop?.call() == true;
     Future<void> guarded(String key, Future<void> Function() job) async {
+      if (stop()) return;
       try {
         await job();
+        done.add(key);
       } catch (e) {
         report.errors[key] = e;
       }
@@ -144,9 +161,10 @@ class SyncEngine {
       for (var round = 0; round < 3 && targets.isNotEmpty; round++) {
         final before = report.hubCreated + report.hubUpdated + report.hubDeleted;
         for (final key in targets) {
-          if (failed.contains(key)) continue;
+          if (failed.contains(key) || stop()) continue;
           try {
             await _syncOne(remotes[key]!, db.syncToCalendars[key].toString(), report);
+            done.add(key);
           } catch (e) {
             // One calendar failing (offline, signed out) must not stop the
             // others; its pending changes are retried next run.
@@ -162,10 +180,43 @@ class SyncEngine {
         await guarded(c.linkKey, () => _mirrorUp(c, report));
       }
     } finally {
+      try {
+        _recordStatus(report, done);
+      } catch (e) {
+        // Only the status screen loses out; the sync itself is done.
+        debugPrint('Could not save sync status: $e');
+      }
       if (report.changedHub) onHubChanged?.call();
       onFinish?.call(report);
     }
     return report;
+  }
+
+  /// Saves what this run did per calendar, and its conflicts, for the Sync
+  /// status screen.
+  void _recordStatus(SyncReport report, Set<String> done) {
+    final now = DateTime.now().toUtc();
+    final statuses = db.syncStatuses;
+    SyncStatus of(String key) => statuses.putIfAbsent(key, () => SyncStatus(key));
+    for (final key in done) {
+      if (report.errors.containsKey(key)) continue;
+      of(key)
+        ..lastOkAt = now
+        ..lastErrorAt = null
+        ..errorKind = null
+        ..errorDetail = null;
+    }
+    if (recordErrors) {
+      for (final e in report.errors.entries) {
+        final c = classifyError?.call(e.key, e.value) ?? (kind: 'other', detail: '${e.value}');
+        of(e.key)
+          ..lastErrorAt = now
+          ..errorKind = c.kind
+          ..errorDetail = c.detail;
+      }
+    }
+    db.saveSyncStatuses(statuses);
+    db.addSyncConflicts([for (final c in report.conflicts) SyncConflict(now, c)]);
   }
 
   // ─── One calendar ─────────────────────────────────────────────────────
@@ -742,18 +793,31 @@ class SyncEngine {
   }
 
   Future<void> _deleteTask(Task task) async {
-    await _dropReminders(task);
+    final ids = List<int>.of(task.notificationIds);
+    task.notificationIds = [];
+    if (ids.isNotEmpty) await cancelNotifications?.call(ids);
     await db.removeTasks([task]);
   }
 
   /// Reminders scheduled for the old time are wrong after a calendar moved
-  /// the task. They are cancelled; the next edit in the app schedules new
-  /// ones (scheduling needs a screen for the permission prompt).
+  /// the task. They are cancelled and the task is queued in
+  /// [ToDoDataBase.remindersToReschedule]; the app schedules them again for
+  /// the new time after the run (or on its next resume).
   Future<void> _dropReminders(Task task) async {
     final ids = List<int>.of(task.notificationIds);
     task.notificationIds = [];
     if (ids.isNotEmpty) await cancelNotifications?.call(ids);
+    if (_hasReminder(task)) {
+      try {
+        db.addReminderToReschedule(task.id);
+      } catch (e) {
+        debugPrint('Could not queue reminders of ${task.id}: $e');
+      }
+    }
   }
+
+  static bool _hasReminder(Task t) =>
+      t.reminderAmount >= 0 && t.reminderType != null && t.reminderType != 'none';
 
   /// Injected so the engine stays free of plugin code (and testable).
   Future<void> Function(List<int> ids)? cancelNotifications;

@@ -117,6 +117,64 @@ class OneWayCalendar {
   }
 }
 
+/// How one calendar's syncing went lately, for the Sync status screen.
+/// [key] is a provider key ('google') or a one-way [OneWayCalendar.linkKey].
+class SyncStatus {
+  final String key;
+
+  /// When a sync of this calendar last finished without an error (UTC).
+  DateTime? lastOkAt;
+
+  /// The latest error, cleared by the next successful sync.
+  DateTime? lastErrorAt;
+
+  /// A [SyncProblemKind] name ('offline', 'expiredSignIn'...), so the
+  /// screen can offer the right fix.
+  String? errorKind;
+  String? errorDetail;
+
+  SyncStatus(this.key, {this.lastOkAt, this.lastErrorAt, this.errorKind, this.errorDetail});
+
+  bool get hasError => lastErrorAt != null;
+
+  Map<String, dynamic> toMap() => {
+    'lastOkAt': lastOkAt?.toIso8601String(),
+    'lastErrorAt': lastErrorAt?.toIso8601String(),
+    'errorKind': errorKind,
+    'errorDetail': errorDetail,
+  };
+
+  static SyncStatus fromMap(String key, Object? raw) {
+    final m = raw is Map ? raw : const {};
+    DateTime? at(String k) => DateTime.tryParse((m[k] as String?) ?? '');
+    return SyncStatus(
+      key,
+      lastOkAt: at('lastOkAt'),
+      lastErrorAt: at('lastErrorAt'),
+      errorKind: m['errorKind'] as String?,
+      errorDetail: m['errorDetail'] as String?,
+    );
+  }
+}
+
+/// A conflict the merge settled on its own (both sides changed the same
+/// field; the newer change won), kept so the user can check it.
+class SyncConflict {
+  final DateTime at;
+  final String text;
+  const SyncConflict(this.at, this.text);
+
+  Map<String, dynamic> toMap() => {'at': at.toIso8601String(), 'text': text};
+
+  static SyncConflict? fromMap(Object? raw) {
+    if (raw is! Map) return null;
+    final at = DateTime.tryParse((raw['at'] as String?) ?? '');
+    final text = raw['text'] as String?;
+    if (at == null || text == null) return null;
+    return SyncConflict(at, text);
+  }
+}
+
 /// The text every adapter stores in an event to mark it as the app's:
 /// `taskId@installId`. The install id says which copy of the app wrote
 /// the event, so one phone never cleans up events another phone wrote.

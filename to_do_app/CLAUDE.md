@@ -133,6 +133,25 @@ installed in `main.dart`) runs fetch → three-way merge → push per remote:
   so they never mix with two-way links. Tasks that came down from a provider
   are not pushed to that provider's other calendars (it already shows them).
 
+- **Sync status** (`pages/sync_status_page.dart`, Settings › Sync Status):
+  the engine records per calendar key the last success and last error
+  (`SyncStatus`, `db.syncStatuses`; error kind from the injected
+  `classifyError`) and keeps settled conflicts (`db.syncConflicts`, last 30).
+  Recording never throws into a sync.
+- **Reminders a sync moves**: `_dropReminders` cancels them and queues the
+  task id in `db.remindersToReschedule`; `ReminderRescheduler.run`
+  (`services/reminder_rescheduler.dart`) schedules them again after each sync,
+  at startup and on resume, without a permission prompt.
+- **Background sync** (`services/background_sync.dart`, Android only,
+  `workmanager`): an hourly job (`db.backgroundSync`, on by default) runs the
+  same engine (`SyncSetup.createEngine(background: true)`: no permission
+  prompts, errors not recorded). The app and a background run must never
+  have the Hive boxes open together: they find each other via
+  `IsolateNameServer` (`todo_app_ui` / `todo_app_background_sync`) with a
+  ping that removes registrations of dead isolates. The app stops a running
+  background sync (engine `shouldStop`) and waits before `openBoxes()`; a
+  background run that finds the app alive asks it to sync instead.
+
 ### Repeating tasks
 
 A repeating task is ONE `Task`: `rrule` (RFC 5545 subset, `recurrence.dart`),
@@ -178,9 +197,29 @@ plan / evening review / task overview) use fixed notification IDs
 setting cancels-and-replaces that one notification instead of piling up
 duplicates.
 
+Reminder notifications carry a JSON `ReminderPayload` (task id, ids of all
+its reminders; older `[a, b]` list payloads are still read) and three
+buttons: Done (opens the app; `NotificationService.onMarkDone`, set by the
+main `TaskPage`, or `pendingDoneTaskId` until it is), Snooze 10 min and
+Tomorrow (handled in the background isolate, plugin only, never Hive; the
+snoozed reminder uses `ReminderPayload.snoozeIdFor(taskId)`). Use
+`NotificationService.cancelTaskReminders(task)` to cancel a task's
+reminders (it includes the snooze id), and `scheduleTaskReminders` to
+schedule without a screen.
+
 The native side: `android/app/.../MainActivity.kt` exposes a custom
 `MethodChannel` (`com.example.to_do_app/ringtone`) wrapping Android's
 `RingtoneManager` picker UI, called from `lib/components/ringtone_picker.dart`.
+
+### Quick add and overdue
+
+`QuickAddParser` (`services/quick_add_parser.dart`) is a local English parser
+for the task sheet ("Gym every Mon and Wed 7pm" → title, date, time, RRULE);
+the sheet shows what it understood and fills the fields only on Apply. The
+AI button stays the fallback. `OverdueService` moves open one-off tasks due
+before today (user's zone) to today at the same time, with Undo; its button
+sits on the task list's "missed" group. Default grouping compares wall-clock
+dates in `tz.local`, not the stored UTC dates.
 
 ### Settings
 

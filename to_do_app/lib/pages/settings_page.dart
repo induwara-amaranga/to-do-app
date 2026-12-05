@@ -4,6 +4,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:to_do_app/components/ringtone_picker.dart';
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/pages/one_way_calendars_page.dart';
+import 'package:to_do_app/pages/sync_status_page.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:to_do_app/providers/data_provider.dart';
@@ -636,6 +637,33 @@ class _SettingsPageState extends State<SettingsPage> {
                         builder: (_) => OneWayCalendarsPage(db: widget.db),
                       ),
                     ),
+              ),
+              _Row(
+                icon: Icons.monitor_heart_outlined,
+                color: 'blue',
+                title: 'Sync Status',
+                subtitle: 'Last sync, problems, conflicts',
+                chevron: true,
+                trailing:
+                    widget.db.hasSyncProblems
+                        ? Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFE5484D),
+                            shape: BoxShape.circle,
+                          ),
+                        )
+                        : null,
+                onTap:
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => SyncStatusPage(db: widget.db),
+                      ),
+                    ).then((_) {
+                      if (mounted) setState(() {});
+                    }),
               ),
               _Row(
                 icon: Icons.dashboard_outlined,

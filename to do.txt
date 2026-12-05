@@ -1,0 +1,22 @@
+
+
+- implement rapid task creation widget 
+
+- implement today tasks widget
+
+- try to implement on screen notifiations
+
+- didnt ask for notification when remainder task stable first time but asked for later whyy ??
+
+- cant set time
+
+- cant connect with local calendar
+
+- edit name before saving in calendar 
+
+- doesnt sync when entering calendar page
+
+- fix list differences beween calendars and find pattern manually(find edge cases of calendar sync)
+
+
+

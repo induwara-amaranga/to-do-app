@@ -8,6 +8,8 @@ import 'package:to_do_app/components/app_toggle.dart';
 import 'package:to_do_app/components/create_subtask_dialog.dart';
 import 'package:to_do_app/components/edit_subtask_dialog.dart';
 import 'package:to_do_app/components/form_controls.dart';
+import 'package:intl/intl.dart';
+import 'package:to_do_app/services/quick_add_parser.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 
@@ -119,6 +121,112 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
       _selectedDueTime = DateTime(1970, 1, 1, 23, 59);
     }
     _isStarred = widget.isStarred;
+    // Quick add: typing "Gym every Mon 7pm" offers to fill in the fields.
+    if (_isNewTask) taskNameController.addListener(_onNameChanged);
+  }
+
+  // ── Quick add ─────────────────────────────────────────────────────────────
+
+  bool get _isNewTask => widget.buttonText == "Add Task";
+  QuickAddResult? _quickAdd;
+
+  void _onNameChanged() {
+    final r = QuickAddParser.parse(taskNameController.text);
+    final next = r.understood && r.title.isNotEmpty ? r : null;
+    if (next?.toString() != _quickAdd?.toString()) {
+      setState(() => _quickAdd = next);
+    }
+  }
+
+  /// Fills the name, date, time and repeat from what quick add understood.
+  void _applyQuickAdd() {
+    final r = _quickAdd;
+    if (r == null) return;
+    setState(() {
+      taskNameController.text = r.title;
+      if (r.date != null) _selectedDueDate = r.date;
+      if (r.hour != null) {
+        _selectedDueTime = DateTime(1970, 1, 1, r.hour!, r.minute ?? 0);
+      }
+      final rule = r.rule;
+      if (rule != null) {
+        final simple = RRule.fromRepeatType(rule.repeatType);
+        if (simple.toString() == rule.toString() &&
+            widget.repeatTypes.contains(rule.repeatType)) {
+          _selectedRepeatType = rule.repeatType;
+          _customRrule = null;
+        } else {
+          _selectedRepeatType = _custom;
+          _customRrule = rule.toString();
+        }
+      }
+      _quickAdd = null;
+    });
+  }
+
+  String _describeQuickAdd(QuickAddResult r) {
+    final parts = <String>[];
+    if (r.date != null) parts.add(DateFormat('EEE, d MMM').format(r.date!));
+    if (r.hour != null) {
+      parts.add(
+        TimeOfDay(hour: r.hour!, minute: r.minute ?? 0).format(context),
+      );
+    }
+    final rule = r.rule;
+    if (rule != null) {
+      final start = r.date ?? DateTime.now();
+      parts.add(
+        rule.describe(
+          DateTime(start.year, start.month, start.day, r.hour ?? 9, r.minute ?? 0),
+        ),
+      );
+    }
+    return parts.join(' · ');
+  }
+
+  Widget _buildQuickAddChip() {
+    final r = _quickAdd;
+    if (r == null) return const SizedBox.shrink();
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Material(
+        color: colors.accentSoft,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          key: const ValueKey('quick_add_apply'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: _applyQuickAdd,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+            child: Row(
+              children: [
+                Icon(Icons.bolt_rounded, size: 20, color: colors.accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        r.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        _describeQuickAdd(r),
+                        style: TextStyle(fontSize: 12, color: colors.accent),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(onPressed: _applyQuickAdd, child: const Text('Apply')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -342,6 +450,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                             ),
                           ],
                         ),
+                        _buildQuickAddChip(),
                         const SizedBox(height: 20),
 
                         // --- task note ---

@@ -29,6 +29,8 @@ import 'package:to_do_app/services/group_tasks_service.dart';
 import 'package:to_do_app/models/grouping_mode.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/services/notification_service.dart';
+import 'package:to_do_app/services/reminder_rescheduler.dart';
+import 'package:to_do_app/services/overdue_service.dart';
 import 'package:to_do_app/services/outlook_calendar_service.dart';
 import 'package:to_do_app/services/outlook_sign.dart';
 import 'package:to_do_app/services/app_startup.dart';
@@ -234,10 +236,7 @@ class _TaskPageState extends State<TaskPage>
   /// Cancels [task]'s reminders and schedules them for its current due date
   /// (after a repeating task rolled forward or a calendar moved it).
   Future<void> _rescheduleReminders(Task task) async {
-    for (final id in task.notificationIds) {
-      await NotificationService.cancelNotification(id);
-    }
-    task.notificationIds = [];
+    await NotificationService.cancelTaskReminders(task);
     if (task.completed ||
         task.reminderAmount < 0 ||
         task.reminderType == null ||
@@ -421,14 +420,14 @@ class _TaskPageState extends State<TaskPage>
   /// No-op if the delete was undone or already purged.
   Future<void> _purgeDeletedTask(Task task) async {
     if (_pendingDeletes.remove(task.id) == null) return;
-    for (int id in task.notificationIds) {
-      await NotificationService.cancelNotification(id);
-    }
+    await NotificationService.cancelTaskReminders(task);
     await CordinateCalendars.deleteTaskFromCalendars(db, task);
   }
 
   void editTask(int index, Map<String, dynamic> taskDetails) async {
-    final String id = uuid.v4();
+    // Reminders carry the task's own id, so their Done / Snooze buttons can
+    // find it.
+    final String id = db.toDoList[index].id;
     {
       final task = db.toDoList[index];
       final dateChanged =
@@ -452,9 +451,7 @@ class _TaskPageState extends State<TaskPage>
       _applyRepeat(task, taskDetails, dateChanged: dateChanged);
     }
     _tasksChanged();
-    for (int id in db.toDoList[index].notificationIds) {
-      await NotificationService.cancelNotification(id);
-    }
+    await NotificationService.cancelTaskReminders(db.toDoList[index]);
     if (taskDetails['remainderAmount'] >= 0 &&
         taskDetails['remainderType'] != "none" &&
         mounted) {
@@ -526,6 +523,79 @@ class _TaskPageState extends State<TaskPage>
       // Daily Google Drive backup, when switched on (never blocks or throws).
       if (widget.updateMissedTasks) unawaited(DriveBackup.autoBackupIfDue(db));
     });
+
+    // The Done button on a reminder. Only the main list handles it.
+    if (widget.updateMissedTasks) {
+      NotificationService.onMarkDone = _completeFromNotification;
+      final pending = NotificationService.pendingDoneTaskId;
+      if (pending != null) {
+        NotificationService.pendingDoneTaskId = null;
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _completeFromNotification(pending),
+        );
+      }
+    }
+  }
+
+  /// Done tapped on a reminder: completes the task (one occurrence, for a
+  /// repeating task) as if its checkbox was ticked.
+  void _completeFromNotification(String taskId) {
+    if (!mounted) return;
+    final index = db.toDoList.indexWhere((t) => t.id == taskId);
+    if (index < 0) return;
+    final task = db.toDoList[index];
+    if (task.completed) return;
+    if (!RepeatSeries.isRepeating(task)) {
+      // Its other reminders would still go off for a finished task.
+      NotificationService.cancelTaskReminders(task);
+    }
+    checkBoxChanged(true, index);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text('"${task.name}" marked done')),
+    );
+  }
+
+  /// Moves the overdue one-off tasks among [tasks] to today, keeping their
+  /// times. Undo puts them back.
+  Future<void> _moveOverdueToToday(List<Task> tasks) async {
+    final undo = await OverdueService.moveToToday(db, tasks);
+    if (undo.isEmpty || !mounted) return;
+    _tasksChanged();
+    SyncEngine.requestSoon();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          undo.length == 1 ? 'Moved 1 task to today' : 'Moved ${undo.length} tasks to today',
+        ),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            final restored = await OverdueService.undo(db, undo);
+            if (!mounted) return;
+            _tasksChanged();
+            SyncEngine.requestSoon();
+            for (final t in restored) {
+              if (!mounted) break;
+              await _rescheduleReminders(t);
+            }
+          },
+        ),
+      ),
+    );
+    // Reminders follow the new date.
+    final ids = {for (final u in undo) u.id};
+    for (final t in db.toDoList.where((t) => ids.contains(t.id)).toList()) {
+      if (!mounted) break;
+      await _rescheduleReminders(t);
+    }
+  }
+
+  /// Reminders of tasks a calendar sync moved, scheduled for the new time.
+  Future<void> _rescheduleMovedReminders() async {
+    if (db.remindersToReschedule.isEmpty) return;
+    final n = await ReminderRescheduler.run(db);
+    if (n > 0 && mounted) _tasksChanged();
   }
 
   // The user may have granted notification permission from system Settings
@@ -535,6 +605,7 @@ class _TaskPageState extends State<TaskPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       NotificationService.scheduleDailySummaryNotifications(db);
+      _rescheduleMovedReminders();
     } else if (state == AppLifecycleState.paused) {
       // The app may be killed while backgrounded, which would strand a
       // pending delete's reminders and calendar events. Commit them now.
@@ -550,6 +621,9 @@ class _TaskPageState extends State<TaskPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (NotificationService.onMarkDone == _completeFromNotification) {
+      NotificationService.onMarkDone = null;
+    }
     _scrollController.dispose();
     _isDuringAnimation.dispose();
     _tabController.dispose();
@@ -998,6 +1072,10 @@ class _TaskPageState extends State<TaskPage>
     final isExpanded =
         _expandedGroups[expansionKey] ?? _defaultExpanded(groupKey);
     final showCalendarSection = groupKey == 'today' && !showCompletedTasks;
+    final overdueCount =
+        groupKey == 'missed' && !showCompletedTasks
+            ? OverdueService.overdue(tasks).length
+            : 0;
 
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -1035,6 +1113,21 @@ class _TaskPageState extends State<TaskPage>
                           ),
                         ),
                       ),
+                      if (overdueCount > 0)
+                        TextButton.icon(
+                          key: const ValueKey('move_overdue_to_today'),
+                          onPressed: () => _moveOverdueToToday(tasks),
+                          icon: const Icon(Icons.today_outlined, size: 18),
+                          label: Text(
+                            overdueCount == 1
+                                ? 'Move to today'
+                                : 'Move $overdueCount to today',
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: context.appColors.accent,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
                       AnimatedRotation(
                         turns: isExpanded ? 0.5 : 0,
                         duration: const Duration(milliseconds: 200),

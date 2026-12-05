@@ -13,10 +13,13 @@ import 'package:to_do_app/sync/sync_models.dart';
 /// occurrences inside a window, so a series' start is reported as its
 /// earliest occurrence in that window ([RemoteEvent.approximateStart]).
 class LocalRemote implements CalendarRemote, WindowedRemote {
-  LocalRemote({dc.DeviceCalendarPlugin? plugin})
+  LocalRemote({dc.DeviceCalendarPlugin? plugin, this.mayAskPermission = true})
     : _plugin = plugin ?? dc.DeviceCalendarPlugin(shouldInitTimezone: false);
 
   final dc.DeviceCalendarPlugin _plugin;
+
+  /// False in background sync, where there is no screen to ask on.
+  final bool mayAskPermission;
   static final _marker = RegExp(r'\s*​?\[todo:([A-Za-z0-9\-@]+)\]\s*$');
 
   @override
@@ -25,7 +28,9 @@ class LocalRemote implements CalendarRemote, WindowedRemote {
   @override
   Future<void> prepare() async {
     var p = await _plugin.hasPermissions();
-    if (!(p.isSuccess && p.data == true)) p = await _plugin.requestPermissions();
+    if (!(p.isSuccess && p.data == true) && mayAskPermission) {
+      p = await _plugin.requestPermissions();
+    }
     if (!(p.isSuccess && p.data == true)) {
       throw StateError('Calendar permission was not granted');
     }

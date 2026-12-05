@@ -69,6 +69,7 @@ dependencies:
   google_sign_in: ^6.2.1
   googleapis: ^15.0.0
   flutter_secure_storage: ^9.0.0
+  workmanager: ^0.7.0
 
   #pdf_render: ^1.4.12
   

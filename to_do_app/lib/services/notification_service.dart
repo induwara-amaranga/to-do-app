@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -6,15 +7,146 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/task.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
-import 'package:to_do_app/utils/string_utils.dart';
 
 //import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+/// What a reminder notification carries, so its buttons know which task
+/// they are for. Stored as JSON; older reminders used a `[a, b, c]` list
+/// text, which is still read.
+class ReminderPayload {
+  final String taskId;
+  final String priority;
+  final String due;
+  final String title;
+  final String body;
+
+  /// Every reminder id scheduled for this task (Done and Tomorrow cancel
+  /// the rest of them).
+  final List<int> ids;
+
+  const ReminderPayload({
+    required this.taskId,
+    required this.priority,
+    required this.due,
+    required this.title,
+    required this.body,
+    required this.ids,
+  });
+
+  /// From the positional list the schedulers build:
+  /// [taskId, priority, due, title, body, ids].
+  static ReminderPayload fromList(List<dynamic> l) {
+    Object? at(int i) => i < l.length ? l[i] : null;
+    final ids = at(5);
+    return ReminderPayload(
+      taskId: '${at(0) ?? ''}',
+      priority: '${at(1) ?? 'Medium'}',
+      due: '${at(2) ?? ''}',
+      title: '${at(3) ?? 'Task Reminder'}',
+      body: '${at(4) ?? ''}',
+      ids: ids is List ? ids.whereType<int>().toList() : const [],
+    );
+  }
+
+  String encode() => jsonEncode({
+    'taskId': taskId,
+    'priority': priority,
+    'due': due,
+    'title': title,
+    'body': body,
+    'ids': ids,
+  });
+
+  static ReminderPayload? decode(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final text = raw.trim();
+    if (text.startsWith('{')) {
+      try {
+        final m = jsonDecode(text) as Map<String, dynamic>;
+        return ReminderPayload(
+          taskId: '${m['taskId'] ?? ''}',
+          priority: '${m['priority'] ?? 'Medium'}',
+          due: '${m['due'] ?? ''}',
+          title: '${m['title'] ?? 'Task Reminder'}',
+          body: '${m['body'] ?? ''}',
+          ids: (m['ids'] as List? ?? const []).whereType<int>().toList(),
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+    // Old format: "[id, High, 2026-12-01 10:00:00.000, Task Reminder, name, [1, 2]]".
+    // The name may itself hold commas, so the id list is found from the end.
+    if (!text.startsWith('[') || !text.endsWith(']')) return null;
+    final inner = text.substring(1, text.length - 1);
+    final listStart = inner.lastIndexOf('[');
+    final head = (listStart >= 0 ? inner.substring(0, listStart) : inner)
+        .split(',')
+        .map((e) => e.trim())
+        .toList();
+    if (head.isNotEmpty && head.last.isEmpty) head.removeLast();
+    if (head.length < 4) return null;
+    final ids = listStart >= 0
+        ? inner
+            .substring(listStart + 1)
+            .replaceAll(']', '')
+            .split(',')
+            .map((e) => int.tryParse(e.trim()))
+            .whereType<int>()
+            .toList()
+        : <int>[];
+    return ReminderPayload(
+      taskId: head[0],
+      priority: head[1],
+      due: head[2],
+      title: head[3],
+      body: head.skip(4).join(', '),
+      ids: ids,
+    );
+  }
+
+  /// The one notification id a task's snoozed reminder uses, so snoozing
+  /// again replaces it instead of piling up.
+  static int snoozeIdFor(String taskId) => 'snooze:$taskId'.hashCode;
+}
 
 @pragma('vm:entry-point')
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
+
+  static const actionDone = 'mark_done';
+  static const actionSnooze = 'snooze_10';
+  static const actionTomorrow = 'snooze_tomorrow';
+
+  /// Android shows at most three buttons on a notification.
+  static const List<AndroidNotificationAction> _actions = [
+    AndroidNotificationAction(
+      actionDone,
+      '✅ Done',
+      showsUserInterface: true,
+      cancelNotification: true,
+    ),
+    AndroidNotificationAction(
+      actionSnooze,
+      '⏰ Snooze 10 min',
+      showsUserInterface: false,
+      cancelNotification: true,
+    ),
+    AndroidNotificationAction(
+      actionTomorrow,
+      '📅 Tomorrow',
+      showsUserInterface: false,
+      cancelNotification: true,
+    ),
+  ];
+
+  /// Marks a task done from a reminder's Done button. Set by the task list
+  /// while it is open; until then the id waits in [pendingDoneTaskId].
+  static void Function(String taskId)? onMarkDone;
+  static String? pendingDoneTaskId;
 
   static Future<void> init() async {
     //init timezone handling
@@ -41,6 +173,15 @@ class NotificationService {
       onDidReceiveNotificationResponse: onNotificationResponse,
       onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
+
+    // Done tapped while the app was closed: the tap launched the app.
+    try {
+      final launch = await _notifications.getNotificationAppLaunchDetails();
+      final response = launch?.notificationResponse;
+      if (launch?.didNotificationLaunchApp == true && response != null) {
+        await handleResponse(response);
+      }
+    } catch (_) {}
   }
 
   static Future<bool> isNotificationPermissionGranted() async {
@@ -192,26 +333,7 @@ class NotificationService {
             visibility: visibility,
             color: const Color.fromARGB(255, 255, 161, 154),
             vibrationPattern: Int64List.fromList([0, 1000, 500, 2000]),
-            actions: <AndroidNotificationAction>[
-              AndroidNotificationAction(
-                'mark_done',
-                '✅ Done',
-                showsUserInterface: true,
-                cancelNotification: true,
-              ),
-              AndroidNotificationAction(
-                'working',
-                '🕒 Working on it',
-                showsUserInterface: false,
-                cancelNotification: true,
-              ),
-              AndroidNotificationAction(
-                'dismiss',
-                '❌ Dismiss',
-                showsUserInterface: false,
-                cancelNotification: true,
-              ),
-            ],
+            actions: _actions,
           ),
           iOS: DarwinNotificationDetails(),
         );
@@ -227,26 +349,7 @@ class NotificationService {
             sound: sound,
             visibility: visibility,
             color: const Color.fromARGB(255, 253, 244, 170),
-            actions: <AndroidNotificationAction>[
-              AndroidNotificationAction(
-                'mark_done',
-                '✅ Done',
-                showsUserInterface: true,
-                cancelNotification: true,
-              ),
-              AndroidNotificationAction(
-                'working',
-                '🕒 Working on it',
-                showsUserInterface: false,
-                cancelNotification: true,
-              ),
-              AndroidNotificationAction(
-                'dismiss',
-                '❌ Dismiss',
-                showsUserInterface: false,
-                cancelNotification: true,
-              ),
-            ],
+            actions: _actions,
           ),
           iOS: DarwinNotificationDetails(),
         );
@@ -260,26 +363,7 @@ class NotificationService {
             priority: Priority.high,
             playSound: false,
             visibility: visibility,
-            actions: <AndroidNotificationAction>[
-              AndroidNotificationAction(
-                'mark_done',
-                '✅ Done',
-                showsUserInterface: true,
-                cancelNotification: true,
-              ),
-              AndroidNotificationAction(
-                'working',
-                '🕒 Working on it',
-                showsUserInterface: false,
-                cancelNotification: true,
-              ),
-              AndroidNotificationAction(
-                'dismiss',
-                '❌ Dismiss',
-                showsUserInterface: false,
-                cancelNotification: true,
-              ),
-            ],
+            actions: _actions,
           ),
           iOS: DarwinNotificationDetails(),
         );
@@ -294,26 +378,7 @@ class NotificationService {
         playSound: true,
         sound: sound,
         visibility: visibility,
-        actions: <AndroidNotificationAction>[
-          AndroidNotificationAction(
-            'mark_done',
-            '✅ Done',
-            showsUserInterface: true,
-            cancelNotification: true,
-          ),
-          AndroidNotificationAction(
-            'working',
-            '🕒 Working on it',
-            showsUserInterface: false,
-            cancelNotification: true,
-          ),
-          AndroidNotificationAction(
-            'dismiss',
-            '❌ Dismiss',
-            showsUserInterface: false,
-            cancelNotification: true,
-          ),
-        ],
+        actions: _actions,
       ),
       iOS: DarwinNotificationDetails(),
     );
@@ -416,7 +481,7 @@ class NotificationService {
           notifRingtoneUri: notifRingtoneUri,
           alarmRingtoneUri: alarmRingtoneUri,
         ),
-        payload: payload.toString(),
+        payload: ReminderPayload.fromList(payload).encode(),
 
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
@@ -476,137 +541,72 @@ class NotificationService {
 
   // }
 
+  /// Buttons tapped while the app is closed or in the background (Snooze,
+  /// Tomorrow). Runs in a background isolate: only the notification plugin
+  /// is used here, never the database.
   @pragma('vm:entry-point')
   static Future<void> notificationTapBackground(
     NotificationResponse response,
   ) async {
     WidgetsFlutterBinding.ensureInitialized();
-
-    try {
-      final id = response.id;
-      final actionId = response.actionId;
-      final payload = StringUtils.listFromString(response.payload!);
-      final DateTime now = DateTime.now();
-
-      if (payload[1] == 'High') {
-        // showDialog(
-        //   context: navigatorKey.currentContext!,
-        //   builder:
-        //       (ctx) => AlertDialog(
-        //         title: const Text("⚠️ High Priority Task"),
-        //         content: Text(payload[4]), // task name
-        //         actions: [
-        //           TextButton(
-        //             onPressed: () => Navigator.of(ctx).pop(),
-        //             child: const Text("OK"),
-        //           ),
-        //         ],
-        //       ),
-        //);
-      }
-
-      if (actionId == 'mark_done') {
-        // TODO: update database / provider
-      } else if (actionId == 'working') {
-        DateTime dueDateTime = DateTimeUtilsHelper.parseDateTime(payload[2]);
-
-        //final payload = response.payload;
-      } else if (actionId == 'dismiss') {
-        List<Object> ids =
-            payload.length > 5 ? StringUtils.listFromString(payload[5]) : [];
-
-        for (Object remId in ids) {
-          try {
-            final int parsedId = int.parse(remId.toString().trim());
-            await cancelNotification(parsedId);
-          } catch (_) {}
-        }
-      } else {}
-    } catch (_) {}
+    await handleResponse(response);
   }
 
   @pragma('vm:entry-point')
-  static void onNotificationResponse(NotificationResponse response) async {
+  static void onNotificationResponse(NotificationResponse response) {
+    handleResponse(response);
+  }
+
+  static Future<void> handleResponse(NotificationResponse response) async {
     try {
-      final id = response.id;
-      final actionId = response.actionId;
-      final payload = StringUtils.listFromString(response.payload!);
-      final DateTime now = DateTime.now();
-
-      if (payload[1] == 'High') {
-        // showDialog(
-        //   context: navigatorKey.currentContext!,
-        //   builder:
-        //       (ctx) => AlertDialog(
-        //         title: const Text("⚠️ High Priority Task"),
-        //         content: Text(payload[4]), // task name
-        //         actions: [
-        //           TextButton(
-        //             onPressed: () => Navigator.of(ctx).pop(),
-        //             child: const Text("OK"),
-        //           ),
-        //         ],
-        //       ),
-        //);
+      final p = ReminderPayload.decode(response.payload);
+      if (p == null || p.taskId.isEmpty) return;
+      switch (response.actionId) {
+        case actionSnooze:
+          await snooze(p, const Duration(minutes: 10));
+        case actionTomorrow:
+          // The rest of today's reminders for it would only nag again.
+          for (final id in p.ids) {
+            await cancelNotification(id);
+          }
+          await snooze(p, const Duration(days: 1));
+        case actionDone:
+          for (final id in [...p.ids, ReminderPayload.snoozeIdFor(p.taskId)]) {
+            await cancelNotification(id);
+          }
+          final handler = onMarkDone;
+          if (handler != null) {
+            handler(p.taskId);
+          } else {
+            pendingDoneTaskId = p.taskId;
+          }
+        case 'dismiss': // button of older reminders
+          for (final id in p.ids) {
+            await cancelNotification(id);
+          }
       }
-
-      if (actionId == 'mark_done') {
-        // TODO: update database / provider
-      } else if (actionId == 'working') {
-        DateTime dueDateTime = DateTimeUtilsHelper.parseDateTime(payload[2]);
-        // switch (payload[1]) {
-        //   case 'High':
-        //     DateTime newTime = now.add(const Duration(minutes: 1));
-        //     if (!newTime.isBefore(dueDateTime)) {
-        //       newTime = dueDateTime;
-        //     }
-        //     rescheduleNotification(
-        //       payload: payload,
-        //       id: id!,
-        //       title: payload[3],
-        //       body: payload[4],
-        //       newTime: newTime,
-        //     );
-        //     break;
-        //   case 'Medium':
-        //     DateTime newTime = now.add(const Duration(minutes: 60));
-        //     if (!newTime.isBefore(dueDateTime)) {
-        //       newTime = dueDateTime;
-        //     }
-        //     rescheduleNotification(
-        //       payload: payload,
-        //       id: id!,
-        //       title: payload[3],
-        //       body: payload[4],
-        //       newTime: newTime,
-        //     );
-        //     break;
-        //   case 'Low':
-        //     // DateTime newTime = now.add(const Duration(minutes: 10));
-        //     // if (!newTime.isBefore(dueDateTime)) {
-        //     //   newTime = dueDateTime;
-        //     // }
-        //     // rescheduleNotification(
-        //     //   payload: payload,
-        //     //   id: id!,
-        //     //   title: payload[3],
-        //     //   body: payload[4],
-        //     //   newTime: newTime,
-        //     // );
-        //     break;
-        //   default:
-        // }
-
-        //final payload = response.payload;
-      } else if (actionId == 'dismiss') {
-        List<Object> ids =
-            payload.length > 5 ? StringUtils.listFromString(payload[5]) : [];
-        for (Object remId in ids) {
-          await cancelNotification(remId as int);
-        }
-        //await cancelNotification(id!);
-      } else {}
     } catch (_) {}
+  }
+
+  /// Shows [p]'s reminder again after [by], as a one-off reminder with the
+  /// task's snooze id (snoozing again replaces it).
+  static Future<void> snooze(ReminderPayload p, Duration by) async {
+    final at = DateTime.now().toUtc().add(by);
+    final id = ReminderPayload.snoozeIdFor(p.taskId);
+    await sheduledTimeNotification(
+      payload: [p.taskId, p.priority, p.due, p.title, p.body, [id]],
+      id: id,
+      title: p.title,
+      body: p.body,
+      year: at.year,
+      month: at.month,
+      day: at.day,
+      hour: at.hour,
+      minutes: at.minute,
+      priority: p.priority,
+      repeatType: 'none',
+      isFullScreen: false,
+    );
   }
 
   // Reschedule a notification
@@ -745,11 +745,8 @@ class NotificationService {
     ToDoDataBase db,
     int index,
   ) async {
-    List<Task> toDoList = db.toDoList;
-    DateTime? dueDate = DateTimeUtilsHelper.parseDate(taskDetails['dueDate']);
-    DateTime? dueTime = DateTimeUtilsHelper.parseTime(taskDetails['dueTime']);
-
-    if (dueDate == null || dueTime == null) {
+    if (DateTimeUtilsHelper.parseDate(taskDetails['dueDate']) == null ||
+        DateTimeUtilsHelper.parseTime(taskDetails['dueTime']) == null) {
       return;
     }
 
@@ -764,6 +761,62 @@ class NotificationService {
     )) {
       return;
     }
+    await scheduleRemindersFor(id, taskDetails, db, index);
+  }
+
+  /// [task]'s reminders, scheduled afresh for its current due date. Never
+  /// prompts (no screen needed): without notification permission nothing
+  /// is scheduled. Used after a sync moved the task.
+  static Future<void> scheduleTaskReminders(Task task, ToDoDataBase db) async {
+    await cancelTaskReminders(task);
+    final index = db.toDoList.indexOf(task);
+    if (index < 0 ||
+        task.completed ||
+        task.reminderAmount < 0 ||
+        task.reminderType == null ||
+        task.reminderType == 'none' ||
+        task.dueDate == null) {
+      if (index >= 0) await db.saveTaskAt(index);
+      return;
+    }
+    await scheduleRemindersFor(
+      task.id,
+      {
+        'dueDate': task.dueDate,
+        'dueTime': task.dueTime,
+        'taskName': task.name,
+        'taskPriority': task.priority,
+        'remainderType': task.reminderType,
+        'remainderAmount': task.reminderAmount,
+        'repeatType': RepeatSeries.reminderRepeatType(task),
+      },
+      db,
+      index,
+    );
+  }
+
+  /// Cancels every reminder of [task], including a snoozed one.
+  static Future<void> cancelTaskReminders(Task task) async {
+    for (final id in [...task.notificationIds, ReminderPayload.snoozeIdFor(task.id)]) {
+      await cancelNotification(id);
+    }
+    task.notificationIds = [];
+  }
+
+  /// Schedules the reminders described by [taskDetails] for the task at
+  /// [index] and stores their ids on it. Does not ask for permission.
+  static Future<void> scheduleRemindersFor(
+    String id,
+    Map<String, dynamic> taskDetails,
+    ToDoDataBase db,
+    int index,
+  ) async {
+    List<Task> toDoList = db.toDoList;
+    DateTime? dueDate = DateTimeUtilsHelper.parseDate(taskDetails['dueDate']);
+    DateTime? dueTime = DateTimeUtilsHelper.parseTime(taskDetails['dueTime']);
+    if (dueDate == null || dueTime == null) return;
+    if (index < 0 || index >= toDoList.length) return;
+    final scheduledIds = <int>[];
 
     // --- Custom user-defined reminder ---
     if (taskDetails['remainderAmount'] >= 0 &&
@@ -804,8 +857,7 @@ class NotificationService {
         );
       } catch (_) {}
 
-      toDoList[index].notificationIds = [reminderId];
-      await db.saveTaskAt(index);
+      scheduledIds.add(reminderId);
     }
 
     // --- Priority-based interval reminders ---
@@ -884,8 +936,11 @@ class NotificationService {
         i++;
       }
 
-      toDoList[index].notificationIds = reminderIds;
-      await db.saveTaskAt(index);
+      scheduledIds.addAll(reminderIds);
     }
+
+    // Both kinds are kept, so cancelling the task cancels all of them.
+    toDoList[index].notificationIds = scheduledIds;
+    await db.saveTaskAt(index);
   }
 }
