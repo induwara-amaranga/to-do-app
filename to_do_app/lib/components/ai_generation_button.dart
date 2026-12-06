@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
 
-import 'package:to_do_app/services/AiTaskService.dart';
+import 'package:to_do_app/services/ai_task_service.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
 class AiGenerationButton extends StatefulWidget {
@@ -12,7 +9,7 @@ class AiGenerationButton extends StatefulWidget {
   final String timeframe;
   final void Function(Map<String, dynamic>)? onResult;
 
-  AiGenerationButton({
+  const AiGenerationButton({
     super.key,
     required this.timeframe,
     required this.goal,
@@ -29,29 +26,33 @@ class _AiGenerationButtonState extends State<AiGenerationButton> {
 
   Future<void> callApi(BuildContext context) async {
     try {
-      await AiTaskService.generateTasks(
+      final response = await AiTaskService.generateTasks(
         goal: widget.goal.text,
         timeframe: widget.timeframe,
-      ).then((response) {
-        if (widget.onResult != null) {
-          widget.onResult!(response);
-        }
-
-        setState(() {
-          isLoading = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('✅ Tasks generated successfully')),
-        );
+      );
+      if (widget.onResult != null) {
+        widget.onResult!(response);
+      }
+      if (!mounted || !context.mounted) return;
+      setState(() {
+        isLoading = false;
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('✅ Tasks generated successfully')),
+      );
     } catch (e) {
+      if (!mounted || !context.mounted) return;
       setState(() {
         isLoading = false;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('⚠️ Error occurred.Check network connection.'),
+        SnackBar(
+          content: Text(
+            e is AiNotSetUpException
+                ? "⚠️ AI isn't set up in this build yet."
+                : '⚠️ Error occurred. Check network connection.',
+          ),
         ),
       );
     }

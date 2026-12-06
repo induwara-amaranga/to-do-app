@@ -1,5 +1,4 @@
 import 'package:timezone/timezone.dart' as tz;
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 //import 'package:googleapis/cloudsearch/v1.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -45,7 +44,7 @@ class _CalendarPageState extends State<CalendarPage> {
   List<CalendarEvent> calTasksForSelectedDay = [];
   late final ToDoDataBase db;
 
-  bool _isStarred = false;
+  final bool _isStarred = false;
 
   void checkBoxChanged(bool? value, int index) async {
     if (index < 0 || index >= db.toDoList.length) return;
@@ -788,10 +787,10 @@ class _CalendarPageState extends State<CalendarPage> {
                       firstDayOfWeek: db.settings.firstDayOfWeek,
                     ),
               ),
-          child: const Icon(Icons.add_rounded),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(30),
           ),
+          child: const Icon(Icons.add_rounded),
         ),
       ),
     );

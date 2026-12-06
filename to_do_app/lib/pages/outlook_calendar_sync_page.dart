@@ -207,7 +207,7 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
             icon: const Icon(Icons.more_vert),
             onPressed: () async {
               await OutlookAuthService.signOut();
-              if (mounted) Navigator.pop(context);
+              if (context.mounted) Navigator.pop(context);
             },
           ),
         ],

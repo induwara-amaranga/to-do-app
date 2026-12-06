@@ -29,9 +29,9 @@ class ImportFromIcsService {
 
     final parsed =
         events.map((event) {
-          DateTime? _startDate;
+          DateTime? startDate;
           try {
-            _startDate =
+            startDate =
                 event['DTSTART'] != null
                     ? DateTime.tryParse(
                       event['DTSTART'] is Map
@@ -51,8 +51,8 @@ class ImportFromIcsService {
             'taskName':
                 event['SUMMARY'] ?? event['summary'] ?? 'Untitled Event',
             'taskNote': event['DESCRIPTION'] ?? event['description'] ?? '',
-            'dueDate': _startDate,
-            'dueTime': _startDate,
+            'dueDate': startDate,
+            'dueTime': startDate,
             // 'priority':
             //     priority ?? event['PRIORITY'] ?? event['priority'] ?? 'Medium',
             // 'category': category,

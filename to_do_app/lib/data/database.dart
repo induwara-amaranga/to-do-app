@@ -34,8 +34,6 @@ class ToDoDataBase {
   static const _boxLegacy = 'mybox';
   static const _boxLinks = 'syncLinks';
 
-  static const _settingsKey = 'settings';
-
   List<Task> toDoList = [];
   List<CalendarEvent> localCalTasks = [];
   List<CalendarEvent> googleCalTasks = [];

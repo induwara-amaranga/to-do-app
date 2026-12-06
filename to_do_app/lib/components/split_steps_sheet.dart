@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/services/ai_task_service.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
 /// Shows the steps the AI suggests for [taskName], all ticked; returns the
@@ -70,7 +71,11 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
           children: [
             Icon(Icons.cloud_off_outlined, size: 40, color: colors.muted),
             const SizedBox(height: 8),
-            const Text("Couldn't get suggestions. Check your connection."),
+            Text(
+              _error is AiNotSetUpException
+                  ? "AI isn't set up in this build yet."
+                  : "Couldn't get suggestions. Check your connection.",
+            ),
             const SizedBox(height: 8),
             OutlinedButton(onPressed: _fetch, child: const Text('Try again')),
           ],

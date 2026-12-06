@@ -1,19 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:to_do_app/components/app_bar_options_sheet.dart';
-import 'package:to_do_app/components/edit_categories_dialog.dart';
 import 'package:to_do_app/components/my_tab_bar.dart';
 import 'package:to_do_app/components/search_bar.dart' as sb;
-import 'package:to_do_app/components/task_filter.dart';
 import 'package:to_do_app/data/database.dart';
-import 'package:to_do_app/pages/filtered_tasks_page.dart';
-import 'package:to_do_app/pages/calender_sync_page.dart';
-import 'package:to_do_app/pages/saved_timetables_page.dart';
-import 'package:to_do_app/models/grouping_mode.dart';
-import 'package:to_do_app/providers/grouping_provider.dart';
-import 'package:to_do_app/providers/sorting_provider.dart';
 
-import 'package:provider/provider.dart';
-import 'package:to_do_app/models/sorting_mode.dart';
 import 'package:uuid/uuid.dart';
 
 class TaskPageAppBar extends StatefulWidget {

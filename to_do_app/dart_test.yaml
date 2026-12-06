@@ -1,0 +1,3 @@
+tags:
+  performance:
+    # Timing budgets; excluded on CI runners (see .github/workflows/flutter.yml).

@@ -56,7 +56,7 @@ void main() {
       () async {
         final ran = <String>[];
         await Future.wait([
-          AppStartup.guard(() async => throw Exception('supabase down')),
+          AppStartup.guard(() async => throw Exception('firebase down')),
           AppStartup.guard(() async => ran.add('google')),
           AppStartup.guard(() async => ran.add('outlook')),
         ]);

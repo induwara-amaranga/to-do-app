@@ -2,12 +2,13 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/services/crash_reporting.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 
 /// Start-up work that must not block the first frame.
 ///
 /// `main()` only loads local data, applies the saved time zone and calls
-/// `runApp`. Everything slow or network-bound (Supabase, Google / Outlook
+/// `runApp`. Everything slow or network-bound (Firebase, Google / Outlook
 /// silent sign-in, notifications, time-zone detection) runs afterwards, and
 /// code that needs the result awaits [ready].
 class AppStartup {
@@ -27,10 +28,13 @@ class AppStartup {
 
   /// Runs [step] and swallows any error, so one failing service (offline,
   /// plugin missing) cannot stop the others or the app.
+  /// The error is still sent to crash reporting (when it is on).
   static Future<void> guard(Future<void> Function() step) async {
     try {
       await step();
-    } catch (_) {}
+    } catch (e, st) {
+      await CrashReporting.report(e, st);
+    }
   }
 
   /// Sets `tz.local` from the saved settings, synchronously. A manually

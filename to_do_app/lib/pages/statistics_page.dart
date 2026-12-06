@@ -149,8 +149,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final rate = completedPastTasks.length / pastTasks.length;
     if (rate >= 0.8) return 'Outstanding! You are on fire. Keep it up!';
     if (rate >= 0.6) return 'You are doing great! Keep up the good work.';
-    if (rate >= 0.4)
+    if (rate >= 0.4) {
       return 'Good progress! Push a little harder to hit your goals.';
+    }
     return 'Stay focused! Tackle your high-priority tasks first.';
   }
 

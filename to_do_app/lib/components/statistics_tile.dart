@@ -1,19 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:googleapis/compute/v1.dart';
 
 class StatisticsTile extends StatelessWidget {
   final bool isPending;
   final Map<String, List<List<dynamic>>> tasksMap;
-  late int total;
-  late int low;
-  late int medium;
-  late int high;
-  StatisticsTile({super.key, required this.isPending, required this.tasksMap}) {
-    low = tasksMap['Low']!.length;
-    medium = tasksMap['Medium']!.length;
-    high = tasksMap['High']!.length;
-    total = low + medium + high;
-  }
+  final int low;
+  final int medium;
+  final int high;
+  int get total => low + medium + high;
+  StatisticsTile({super.key, required this.isPending, required this.tasksMap})
+    : low = tasksMap['Low']!.length,
+      medium = tasksMap['Medium']!.length,
+      high = tasksMap['High']!.length;
 
   @override
   Widget build(BuildContext context) {

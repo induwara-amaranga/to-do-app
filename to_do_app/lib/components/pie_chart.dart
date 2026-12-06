@@ -1,19 +1,17 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:googleapis/managedkafka/v1.dart';
 import 'package:to_do_app/models/task.dart';
 
 class MyPieChart extends StatefulWidget {
   final Map<String, List<Task>> mappedPending;
   final int total;
-  double shade = 0;
   final Color color;
 
-  MyPieChart({
+  const MyPieChart({super.key, 
     required this.mappedPending,
     required this.total,
     required this.color,
-  }) {}
+  });
 
   @override
   State<MyPieChart> createState() => _MyPieChartState();
@@ -32,20 +30,12 @@ class _MyPieChartState extends State<MyPieChart> {
     if (amount > 1) amount = 1;
     if (amount < 0) amount = 0;
 
-    final r = (color.red + ((255 - color.red) * amount)).round();
-    final g = (color.green + ((255 - color.green) * amount)).round();
-    final b = (color.blue + ((255 - color.blue) * amount)).round();
-
-    return Color.fromARGB(color.alpha, r, g, b);
-  }
-
-  // Usage
-  Color darken(Color color, [double amount = 0.1]) {
-    int r = (color.r * (1 - amount)).round().clamp(0, 255);
-    int g = (color.g * (1 - amount)).round().clamp(0, 255);
-    int b = (color.b * (1 - amount)).round().clamp(0, 255);
-
-    return Color.fromARGB(color.alpha, r, g, b);
+    return Color.from(
+      alpha: color.a,
+      red: color.r + (1 - color.r) * amount,
+      green: color.g + (1 - color.g) * amount,
+      blue: color.b + (1 - color.b) * amount,
+    );
   }
 
   @override
@@ -55,7 +45,7 @@ class _MyPieChartState extends State<MyPieChart> {
     color = widget.color;
 
     shade = -offset;
-    for (var category in widget.mappedPending.keys) {
+    for (var i = 0; i < widget.mappedPending.length; i++) {
       shade += offset;
 
       colors.add(lighten(color, shade));
@@ -111,7 +101,7 @@ class _MyPieChartState extends State<MyPieChart> {
           ),
         ),
         Spacer(),
-        Container(
+        SizedBox(
           width: 100,
           height: 200,
           child: ListView.builder(

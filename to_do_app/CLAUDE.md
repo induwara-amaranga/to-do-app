@@ -17,9 +17,8 @@ Run every command below from inside `to_do_app/`.
 
 ```bash
 flutter pub get                 # install dependencies
-flutter analyze                 # primary correctness check — this repo has no
-                                 # meaningful test suite, so a clean analyze is
-                                 # the main signal that a change is sound
+flutter analyze                 # must show no warnings (CI fails on them)
+flutter test                    # unit/widget suite under test/
 flutter devices                 # list available run targets
 flutter run -d <device-id>      # run on a device/emulator
 flutter build apk --debug       # Android debug build
@@ -33,15 +32,38 @@ in-memory fake calendars; the real adapters, sign-in and notification
 scheduling are not (they need platform channels). Tests tagged `skip:`
 document known bugs.
 
+`integration_test/sync_device_test.dart` runs the real adapters and engine
+against real calendars on a device; each provider runs only when given a
+dedicated test calendar by name, e.g.
+`flutter test integration_test/sync_device_test.dart -d <id> --dart-define=GOOGLE_TEST_CALENDAR="ToDo test"`
+(also `OUTLOOK_TEST_CALENDAR`, `LOCAL_TEST_CALENDAR`).
+
+CI (`.github/workflows/flutter.yml` at the repo root) runs `flutter analyze
+--no-fatal-infos` and `flutter test --exclude-tags performance` on Flutter
+3.29.3; bump `flutter-version` there when upgrading locally. Analyzer
+warnings fail CI, so keep the tree warning-free.
+
+Crash reporting: `CrashReporting` (`services/crash_reporting.dart`, Sentry)
+is off unless built with `--dart-define=SENTRY_DSN=...`; it never attaches
+screenshots, view hierarchy or PII. `AppStartup.guard` reports the errors it
+swallows.
+
 **Gradle memory gotcha**: `android/gradle.properties` requests
 `org.gradle.jvmargs=-Xmx8G`. On a memory-constrained machine this makes the
 Gradle daemon OOM-crash with "Gradle build daemon disappeared unexpectedly."
 If that happens, lower `-Xmx` (and `MaxMetaspaceSize`/`ReservedCodeCacheSize`
 proportionally) rather than assuming the app code is at fault.
 
-Secrets: `lib/config/app_config.dart` holds the Supabase URL/anon key.
-Override via `flutter run --dart-define=SUPABASE_ANON_KEY=<key>`; a checked-in
-default is used otherwise for local dev.
+Firebase (replaced Supabase): only used for AI, through Firebase AI Logic
+(`firebase_ai`, Gemini Developer API). `FirebaseSetup.init`
+(`services/firebase_setup.dart`) starts Firebase and App Check in the
+background and never throws; `lib/firebase_options.dart` is a placeholder
+until `flutterfire configure` overwrites it, and without it the AI features
+throw `AiNotSetUpException` (shown as "AI isn't set up"). `AiTaskService`
+(`services/ai_task_service.dart`) returns the old Edge Function shape
+`{success, tasks: [...]}`; model via `--dart-define=AI_MODEL=...`.
+firebase_ai 3.x+ needs a Flutter newer than 3.29 (it uses `@internal` from
+`flutter/foundation.dart`).
 
 ## Architecture
 

@@ -11,17 +11,15 @@ class TileViewTimeTableTile extends StatelessWidget {
   final File file;
   final VoidCallback onDelete;
   final void Function(File) onRenamed;
-  late FileRepository _fileRepository;
+  final FileRepository _fileRepository;
 
-  TileViewTimeTableTile({
+  const TileViewTimeTableTile({
     super.key,
     required this.file,
     required this.onDelete,
     required this.onRenamed,
-    required fileRepository,
-  }) {
-    this._fileRepository = fileRepository;
-  }
+    required FileRepository fileRepository,
+  }) : _fileRepository = fileRepository;
 
   // Check if file is an image
   bool isImageFile() {
@@ -55,9 +53,6 @@ class TileViewTimeTableTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fileName = p.basename(file.path);
-    final fileSize = file.lengthSync();
-
     return Container(
       child: Material(
         color: Colors.transparent,

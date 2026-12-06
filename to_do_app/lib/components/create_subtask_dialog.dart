@@ -56,11 +56,9 @@ class _AddSubTaskDialogState extends State<AddSubTaskDialog> {
               final picked = await showTimePicker(
                 context: context,
                 initialTime:
-                    TimeOfDay(
-                      hour: _subDueTime!.hour,
-                      minute: _subDueTime!.minute,
-                    ) ??
-                    TimeOfDay.now(),
+                    _subDueTime == null
+                        ? TimeOfDay.now()
+                        : TimeOfDay.fromDateTime(_subDueTime!),
               );
               if (picked != null) {
                 final now = DateTime.now();

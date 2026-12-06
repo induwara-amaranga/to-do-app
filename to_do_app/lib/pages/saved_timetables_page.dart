@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/components/list_view_time_table_tile.dart';
 import 'package:to_do_app/components/pick_timetable_dialog.dart';
@@ -13,7 +12,6 @@ import 'package:to_do_app/data/file_database_repository.dart';
 import 'package:to_do_app/models/sorting_mode.dart';
 import 'package:to_do_app/providers/file_search_provider.dart';
 import 'package:to_do_app/providers/file_sort_provider.dart';
-import 'package:to_do_app/providers/sorting_provider.dart';
 import 'package:to_do_app/providers/view_provider.dart';
 import 'package:to_do_app/services/file_sort_service.dart';
 import 'package:to_do_app/services/file_storage_service.dart';
@@ -26,7 +24,7 @@ class SavedTimetablesPage extends StatefulWidget {
 }
 
 class _SavedTimetablesPageState extends State<SavedTimetablesPage> {
-  FileRepository _fileRepository = FileRepository();
+  final FileRepository _fileRepository = FileRepository();
   FileRepository get fileRepository => _fileRepository;
   List<File> savedFiles = [];
   List<File> viewingFiles = [];
@@ -166,12 +164,13 @@ class _SavedTimetablesPageState extends State<SavedTimetablesPage> {
                           (context) => <PopupMenuEntry<String>>[
                             PopupMenuItem<String>(
                               //value: 'Refresh',
-                              child: Text("List View"),
                               value: "listView",
+                              //value: 'Refresh',
+                              child: Text("List View"),
                             ),
                             PopupMenuItem<String>(
-                              child: Text("Tiles View"),
                               value: "tilesView",
+                              child: Text("Tiles View"),
                             ),
                           ],
                     ),
@@ -200,7 +199,7 @@ class _SavedTimetablesPageState extends State<SavedTimetablesPage> {
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.grey.withOpacity(0.5),
+                      color: Colors.grey.withValues(alpha: 0.5),
                       spreadRadius: 2,
                       blurRadius: 5,
                       offset: Offset(0, 3), // changes position of shadow
@@ -278,7 +277,7 @@ class _SavedTimetablesPageState extends State<SavedTimetablesPage> {
           pickedFiles: pickedFiles,
 
           onFIlesPicked: () async {
-            for (File f in pickedFiles!) {
+            for (File f in pickedFiles) {
               final filename = f.path.split('/').last;
               final Uint8List fileBytes = f.readAsBytesSync();
               await FileStorageService.saveFile(fileBytes, filename);

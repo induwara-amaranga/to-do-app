@@ -1,4 +1,3 @@
-import 'dart:ffi';
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:path/path.dart' as p;
@@ -10,16 +9,14 @@ class ListViewTimeTableTile extends StatefulWidget {
   final File file;
   final void Function(File) onRenamed;
   final VoidCallback onDeleted;
-  late FileRepository _fileRepository;
-  ListViewTimeTableTile({
+  final FileRepository _fileRepository;
+  const ListViewTimeTableTile({
     super.key,
     required this.file,
     required this.onRenamed,
     required this.onDeleted,
-    required fileRepository,
-  }) {
-    this._fileRepository = fileRepository;
-  }
+    required FileRepository fileRepository,
+  }) : _fileRepository = fileRepository;
 
   @override
   State<ListViewTimeTableTile> createState() => _ListViewTimeTableTileState();
@@ -81,7 +78,7 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
         decoration: BoxDecoration(
           // boxShadow: [
           //   BoxShadow(
-          //     color: Colors.grey.withOpacity(0.5),
+          //     color: Colors.grey.withValues(alpha: 0.5),
           //     spreadRadius: 2,
           //     blurRadius: 5,
           //     offset: Offset(0, 3),
@@ -103,7 +100,7 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
 
                 splashColor: Theme.of(
                   context,
-                ).colorScheme.primary.withOpacity(0.2),
+                ).colorScheme.primary.withValues(alpha: 0.2),
                 radius: 30,
                 onTap: () async {
                   // Implement file open functionality
@@ -182,9 +179,9 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
                       newName,
                     );
 
-                    widget.onRenamed?.call(file);
+                    widget.onRenamed.call(file);
                     //setState(() {});
-                    if (mounted) {
+                    if (context.mounted) {
                       ScaffoldMessenger.of(
                         context,
                       ).showSnackBar(SnackBar(content: Text('File Renamed')));
@@ -199,22 +196,22 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
                         context,
                       ).showSnackBar(SnackBar(content: Text('File deleted')));
                     }
-                    widget.onDeleted?.call();
+                    widget.onDeleted.call();
 
                     break;
                 }
               },
               itemBuilder:
                   (context) => <PopupMenuEntry<String>>[
-                    PopupMenuItem<String>(child: Text("Star"), value: "star"),
-                    PopupMenuItem<String>(child: Text("Share"), value: "share"),
+                    PopupMenuItem<String>(value: "star", child: Text("Star")),
+                    PopupMenuItem<String>(value: "share", child: Text("Share")),
                     PopupMenuItem<String>(
-                      child: Text("Rename"),
                       value: "rename",
+                      child: Text("Rename"),
                     ),
                     PopupMenuItem<String>(
-                      child: Text("Delete"),
                       value: "delete",
+                      child: Text("Delete"),
                     ),
                   ],
             ),

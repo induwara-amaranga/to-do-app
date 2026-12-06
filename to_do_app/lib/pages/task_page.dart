@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:timezone/timezone.dart' as tz;
 import 'package:to_do_app/components/sync_tile.dart';
 import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/sub_task.dart';
@@ -7,7 +6,6 @@ import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/models/types.dart';
 import 'package:to_do_app/providers/calendar_sync_provider.dart';
 import 'package:to_do_app/providers/data_provider.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:to_do_app/components/create_task_sheet.dart';
 import 'package:to_do_app/components/drawer.dart';
@@ -84,7 +82,7 @@ class _TaskPageState extends State<TaskPage>
   // notifier so only the FAB rebuilds, not the whole page.
   final ValueNotifier<bool> _isDuringAnimation = ValueNotifier(false);
 
-  bool _isStarred = false;
+  final bool _isStarred = false;
   String _selectedCategory = "None";
   List<String> _hidingCategories = []; // kept in sync with db.hidingCategories
 
@@ -946,8 +944,9 @@ class _TaskPageState extends State<TaskPage>
     }
     if (RegExp(r'^\d{4}-\d{2}$').hasMatch(key)) {
       final dt = DateTime.tryParse('$key-01');
-      if (dt != null)
+      if (dt != null) {
         return DateTimeUtilsHelper.displayMonthYear(dt, db.settings);
+      }
     }
     if (RegExp(r'^\d{4}$').hasMatch(key)) return key;
     return key.toUpperCase();
@@ -1435,7 +1434,6 @@ class _TaskPageState extends State<TaskPage>
       DateTimeUtilsHelper.parseTime(task.dueTime!),
     );
     storedDate = DateTimeUtilsHelper.utcDateTimeFromUTCvalues(storedDate);
-    if (storedDate == null) return false;
     final storedDay = DateTime.utc(
       storedDate.year,
       storedDate.month,

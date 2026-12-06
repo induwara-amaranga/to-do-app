@@ -14,7 +14,7 @@ class MyDrawer extends StatefulWidget {
 
   /// Opens the Daily plan screen; null hides the item.
   final VoidCallback? onOpenDailyPlan;
-  MyDrawer({
+  const MyDrawer({
     super.key,
     required this.filePath,
     required this.onImported,

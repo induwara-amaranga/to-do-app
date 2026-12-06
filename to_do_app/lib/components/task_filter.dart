@@ -34,7 +34,6 @@ class _TaskFilterState extends State<TaskFilter> {
   late bool showPending = widget.showPending;
   late bool highPriorityOnly = widget.highPriorityOnly;
   late String? selectedFilter = widget.selectedFilter;
-  late DateTime? _selectedDueDate = widget.selectedDueDate;
   late List<String> categoriesAndPriorities = widget.categoriesAndPriorities;
   List<String> selectedCategories = [];
   Set<DateTime> selectedDates = {}; // For multiple date selection

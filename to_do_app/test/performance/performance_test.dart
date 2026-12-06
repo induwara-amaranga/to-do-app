@@ -5,6 +5,13 @@
 // re-parses dates per comparison, a list that builds every tile) without
 // failing on a slow CI box. Every measurement is printed, so run with
 // `flutter test test/performance` to see the real numbers.
+//
+// Tagged `performance`: CI skips it (`--exclude-tags performance`) because
+// shared runners are noisy enough to miss even these budgets.
+
+@Tags(['performance'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';

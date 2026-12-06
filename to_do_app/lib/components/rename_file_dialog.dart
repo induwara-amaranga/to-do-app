@@ -1,30 +1,26 @@
 import 'package:flutter/material.dart';
 
 class RenameFileDialog extends StatelessWidget {
-  String newName;
-  String extension;
-  List<String> nameList = [];
-  RenameFileDialog({
+  /// The current file name, extension included; the field shows it without.
+  final String newName;
+  final String extension;
+  const RenameFileDialog({
     super.key,
     required this.newName,
     required this.extension,
-  }) {
-    nameList = newName.split('.');
-    nameList.removeLast();
-    newName = nameList.join('.');
-  }
+  });
 
   @override
   Widget build(BuildContext context) {
-    //name = newName.split('.').removeLast();
+    var name = (newName.split('.')..removeLast()).join('.');
     return AlertDialog(
       title: Text("Rename File"),
       content: TextField(
-        controller: TextEditingController(text: newName),
+        controller: TextEditingController(text: name),
         autofocus: true,
         decoration: InputDecoration(labelText: "New file name"),
         onChanged: (value) {
-          newName = value;
+          name = value;
         },
       ),
       actions: [
@@ -35,7 +31,7 @@ class RenameFileDialog extends StatelessWidget {
         ElevatedButton(
           child: Text("Rename"),
           onPressed: () {
-            String fullName = <String>[newName, '.', extension].join();
+            String fullName = <String>[name, '.', extension].join();
             Navigator.pop(context, fullName);
           },
         ),

@@ -111,8 +111,9 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
                 itemBuilder: (context, index) {
                   final category = widget.categoryTypes[index];
 
-                  if (category == "None")
+                  if (category == "None") {
                     return SizedBox.shrink(key: ValueKey(category));
+                  }
 
                   return Padding(
                     key: ValueKey(category),

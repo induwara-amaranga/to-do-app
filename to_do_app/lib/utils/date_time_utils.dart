@@ -81,8 +81,8 @@ class DateTimeUtilsHelper {
   }
 
   static DateTime combineDateAndTime(DateTime? date, DateTime? time) {
-    if (date == null) date = DateTime.now();
-    if (time == null) time = DateTime(1970, 1, 1, 23, 59);
+    date ??= DateTime.now();
+    time ??= DateTime(1970, 1, 1, 23, 59);
     return DateTime(date.year, date.month, date.day, time.hour, time.minute);
   }
 

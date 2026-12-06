@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/calendar/v3.dart' as gcal;
 
-import 'package:http/http.dart' as http;
 //import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/calendar_event.dart';

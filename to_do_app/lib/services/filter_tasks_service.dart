@@ -20,28 +20,26 @@ class FilterTasksService {
 
           bool isCategoryMatched(Task task, Map<String, dynamic>? filterData) {
             if ((filterData!["categories"].contains(task.category)) ||
-                (filterData!["categories"].contains(task.priority)) ||
-                (filterData!["categories"].isEmpty) ||
-                (filterData!["categories"].contains("Completed") &&
+                (filterData["categories"].contains(task.priority)) ||
+                (filterData["categories"].isEmpty) ||
+                (filterData["categories"].contains("Completed") &&
                     task.completed == true) ||
-                (filterData!["categories"].contains("Pending") &&
+                (filterData["categories"].contains("Pending") &&
                     (task.completed == false) &&
                     (taskDate.isAfter(now) ||
                         (taskDate.isAtSameMomentAs(
                               DateTime(now.year, now.month, now.day),
                             ) &&
-                            (taskDate == null ||
-                                (taskDate.hour > now.hour ||
+                            ((taskDate.hour > now.hour ||
                                     (taskDate.hour == now.hour &&
                                         taskDate.minute > now.minute)))))) ||
-                (filterData!["categories"].contains("Missed") &&
+                (filterData["categories"].contains("Missed") &&
                     (task.completed == false) &&
                     (taskDate.isBefore(now) ||
                         (taskDate.isAtSameMomentAs(
                               DateTime(now.year, now.month, now.day),
                             ) &&
-                            (taskDate != null &&
-                                (taskDate.hour < now.hour ||
+                            ((taskDate.hour < now.hour ||
                                     (taskDate.hour == now.hour &&
                                         taskDate.minute < now.minute))))))) {
               return true;
@@ -57,9 +55,9 @@ class FilterTasksService {
 
             return false;
           } else if (!isSameDay(taskDate, DateTime(1970, 01, 01))) {
-            for (DateTime date in filterData!["selectedDueDates"]) {
+            for (DateTime date in filterData["selectedDueDates"]) {
               date = date.toUtc();
-              if ((filterData!["selectedFilter"] == "Selected_dates")) {
+              if ((filterData["selectedFilter"] == "Selected_dates")) {
                 // Ignore invalid dates for dueDate filter
                 if (!isSameDay(
                       DateTime.utc(date.year, date.month, date.day),
@@ -68,14 +66,14 @@ class FilterTasksService {
                     !isCategoryMatched(task, filterData)) {
                   return false;
                 }
-              } else if ((filterData!["selectedFilter"] == "Before")) {
+              } else if ((filterData["selectedFilter"] == "Before")) {
                 if (!taskDate.isBefore(
                       DateTime.utc(date.year, date.month, date.day),
                     ) ||
                     !isCategoryMatched(task, filterData)) {
                   return false;
                 }
-              } else if ((filterData!["selectedFilter"] == "After")) {
+              } else if ((filterData["selectedFilter"] == "After")) {
                 if (!taskDate.isAfter(
                       DateTime.utc(date.year, date.month, date.day),
                     ) ||

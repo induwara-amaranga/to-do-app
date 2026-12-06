@@ -24,7 +24,7 @@ class AppBarOptionsSheet extends StatelessWidget {
   final void Function(int, dynamic) onTaskChanged;
   final BuildContext parentContext;
 
-  const AppBarOptionsSheet({
+  const AppBarOptionsSheet({super.key, 
     required this.db,
     required this.categoryTypes,
     required this.categoriesAndPriorities,

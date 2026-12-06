@@ -21,13 +21,13 @@ import 'package:to_do_app/themes/theme_provider.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:to_do_app/providers/searching_provider.dart';
 import 'services/notification_service.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:to_do_app/config/app_config.dart';
+import 'package:to_do_app/services/firebase_setup.dart';
 import 'package:to_do_app/services/app_startup.dart';
 import 'package:to_do_app/sync/sync_engine.dart';
 import 'package:to_do_app/services/background_sync.dart';
 import 'package:to_do_app/services/reminder_rescheduler.dart';
 import 'package:to_do_app/services/sync_setup.dart';
+import 'package:to_do_app/services/crash_reporting.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 final ToDoDataBase db = ToDoDataBase();
@@ -37,12 +37,8 @@ String? path;
 /// way; screens that need it await [AppStartup.ready].
 Future<void> _initServices(AuthProvider auth, DataProvider data) async {
   await Future.wait([
-    AppStartup.guard(
-      () => Supabase.initialize(
-        url: AppConfig.supabaseUrl,
-        anonKey: AppConfig.supabaseAnonKey,
-      ),
-    ),
+    // Firebase (AI features). No-op until `flutterfire configure` is run.
+    AppStartup.guard(FirebaseSetup.init),
     AppStartup.guard(() async {
       await GoogleAuthService.initApp();
       final user = GoogleAuthService.currentUser;
@@ -90,6 +86,8 @@ Future<void> _initServices(AuthProvider auth, DataProvider data) async {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // First, so start-up crashes are reported too. Off without SENTRY_DSN.
+  await CrashReporting.init();
   tz.initializeTimeZones();
 
   // Only what the first screen needs: local data.

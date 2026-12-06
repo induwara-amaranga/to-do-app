@@ -1,5 +1,5 @@
 import 'package:to_do_app/models/task.dart';
-import 'package:to_do_app/services/AiTaskService.dart';
+import 'package:to_do_app/services/ai_task_service.dart';
 
 /// "Split into steps": asks the existing AI backend (the same endpoint as the
 /// AI button in the task sheet) for one task broken into subtasks, and returns

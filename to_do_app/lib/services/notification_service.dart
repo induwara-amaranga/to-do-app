@@ -469,7 +469,7 @@ class NotificationService {
             false) {}
 
     try {
-      final _title =
+      final title0 =
           "$title ${priority == "High"
               ? "🔴"
               : priority == "Low"
@@ -478,7 +478,7 @@ class NotificationService {
 
       await _notifications.zonedSchedule(
         id,
-        _title,
+        title0,
         body,
         scheduledDateTime,
         notificationDetails(

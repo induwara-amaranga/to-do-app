@@ -55,7 +55,6 @@ dependencies:
   url_launcher: ^6.3.2
   android_intent_plus: ^6.0.0
 
-  supabase_flutter: ^2.10.3
   #msal_flutter: ^2.0.1
   msal_auth: ^3.3.0
   path_provider: ^2.1.5
@@ -70,6 +69,7 @@ dependencies:
   googleapis: ^15.0.0
   flutter_secure_storage: ^9.0.0
   workmanager: ^0.7.0
+  sentry_flutter: ^9.30.2
 
   #pdf_render: ^1.4.12
   
@@ -77,8 +77,14 @@ dependencies:
 
 
 
+  path: any
+  firebase_core: ^5.1.0
+  firebase_ai: ^5.1.0
+  firebase_app_check: ^0.5.1
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to
@@ -87,7 +93,6 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^5.0.0
-  provider: ^6.1.5
   hive_generator: ^2.0.0
   build_runner: ^2.4.6
 
