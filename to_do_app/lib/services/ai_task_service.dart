@@ -1,21 +1,17 @@
 import 'dart:convert';
 
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:to_do_app/services/ai_settings.dart';
 import 'package:to_do_app/services/firebase_setup.dart';
 
 /// AI task generation through Firebase AI Logic (Gemini Developer API).
+/// Model, prompt and an on/off switch come from Remote Config ([AiSettings]).
 ///
 /// Replaces the old Supabase Edge Function: the app calls Gemini directly,
 /// Firebase holds the API key and App Check keeps other apps off the quota.
 /// The answer keeps the Edge Function's shape, `{success: true, tasks: [...]}`,
 /// so the task sheet and "Split into steps" read it unchanged.
 class AiTaskService {
-  /// Override with `--dart-define=AI_MODEL=<name>` to try another Gemini model.
-  static const model = String.fromEnvironment(
-    'AI_MODEL',
-    defaultValue: 'gemini-3.5-flash',
-  );
-
   /// Call AI generation.
   static Future<Map<String, dynamic>> generateTasks({
     required String goal,
@@ -25,8 +21,12 @@ class AiTaskService {
     if (!FirebaseSetup.ready) {
       throw const AiNotSetUpException();
     }
+    final settings = AiSettings.current();
+    if (!settings.enabled) {
+      throw const AiDisabledException();
+    }
     final gemini = FirebaseAI.googleAI().generativeModel(
-      model: model,
+      model: settings.model,
       generationConfig: GenerationConfig(
         responseMimeType: 'application/json',
         responseSchema: taskListSchema,
@@ -39,19 +39,34 @@ class AiTaskService {
             goal: goal,
             timeframe: timeframe,
             now: DateTime.now().toLocal(),
+            template: settings.promptTemplate,
           ),
         ),
       ]);
       return parseResponse(response.text);
-    } on AiNotSetUpException {
-      rethrow;
     } catch (e) {
       throw Exception('Error during AI call: $e');
     }
   }
 
-  /// The prompt the Edge Function used, kept word for word in substance.
+  /// The prompt: [template] from Remote Config with {goal}, {timeframe} and
+  /// {now} filled in, or the built-in one (the Edge Function's) when empty.
   static String buildPrompt({
+    required String goal,
+    required String timeframe,
+    required DateTime now,
+    String template = '',
+  }) {
+    if (template.isNotEmpty) {
+      return template
+          .replaceAll('{goal}', goal)
+          .replaceAll('{timeframe}', timeframe)
+          .replaceAll('{now}', '$now');
+    }
+    return builtInPrompt(goal: goal, timeframe: timeframe, now: now);
+  }
+
+  static String builtInPrompt({
     required String goal,
     required String timeframe,
     required DateTime now,
@@ -122,6 +137,13 @@ Return the task as a JSON array with exactly one element.
         : [decoded];
     return {'success': true, 'tasks': tasks};
   }
+}
+
+/// AI was switched off in Remote Config (`ai_enabled` = false).
+class AiDisabledException implements Exception {
+  const AiDisabledException();
+  @override
+  String toString() => 'AI is turned off for now.';
 }
 
 /// Firebase has not been configured (`flutterfire configure` not run) or

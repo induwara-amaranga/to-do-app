@@ -4,16 +4,16 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   audioplayers_windows
+  firebase_core
   firebase_app_check
   firebase_auth
-  firebase_core
+  firebase_remote_config
   flutter_secure_storage_windows
   flutter_timezone
   pdfx
   permission_handler_windows
-  sentry_flutter
-  share_plus
   url_launcher_windows
+  share_plus
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

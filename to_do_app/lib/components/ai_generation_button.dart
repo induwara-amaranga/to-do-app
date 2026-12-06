@@ -51,6 +51,8 @@ class _AiGenerationButtonState extends State<AiGenerationButton> {
           content: Text(
             e is AiNotSetUpException
                 ? "⚠️ AI isn't set up in this build yet."
+                : e is AiDisabledException
+                ? '⚠️ AI is turned off for now. Try again later.'
                 : '⚠️ Error occurred. Check network connection.',
           ),
         ),

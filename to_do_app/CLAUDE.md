@@ -40,13 +40,14 @@ dedicated test calendar by name, e.g.
 
 CI (`.github/workflows/flutter.yml` at the repo root) runs `flutter analyze
 --no-fatal-infos` and `flutter test --exclude-tags performance` on Flutter
-3.29.3; bump `flutter-version` there when upgrading locally. Analyzer
+3.50.2; bump `flutter-version` there when upgrading locally. Analyzer
 warnings fail CI, so keep the tree warning-free.
 
-Crash reporting: `CrashReporting` (`services/crash_reporting.dart`, Sentry)
-is off unless built with `--dart-define=SENTRY_DSN=...`; it never attaches
-screenshots, view hierarchy or PII. `AppStartup.guard` reports the errors it
-swallows.
+Crash reporting: `CrashReporting` (`services/crash_reporting.dart`,
+Firebase Crashlytics). `installHandlers()` runs first in `main()`; errors
+before Firebase is up are queued (max 20) and sent when `FirebaseSetup`
+calls `attach()`. Release builds only; no PII. `AppStartup.guard` reports
+the errors it swallows.
 
 **Gradle memory gotcha**: `android/gradle.properties` requests
 `org.gradle.jvmargs=-Xmx8G`. On a memory-constrained machine this makes the
@@ -61,9 +62,11 @@ background and never throws; `lib/firebase_options.dart` is a placeholder
 until `flutterfire configure` overwrites it, and without it the AI features
 throw `AiNotSetUpException` (shown as "AI isn't set up"). `AiTaskService`
 (`services/ai_task_service.dart`) returns the old Edge Function shape
-`{success, tasks: [...]}`; model via `--dart-define=AI_MODEL=...`.
-firebase_ai 3.x+ needs a Flutter newer than 3.29 (it uses `@internal` from
-`flutter/foundation.dart`).
+`{success, tasks: [...]}`. Model, prompt template and an off switch come
+from Remote Config via `AiSettings` (`services/ai_settings.dart`: keys
+`ai_enabled`, `ai_model`, `ai_prompt` with `{goal}`/`{timeframe}`/`{now}`);
+built-in defaults apply when Remote Config is unavailable, bad values are
+ignored, and `--dart-define=AI_MODEL=...` overrides the model.
 
 ## Architecture
 

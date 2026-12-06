@@ -74,6 +74,8 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
             Text(
               _error is AiNotSetUpException
                   ? "AI isn't set up in this build yet."
+                  : _error is AiDisabledException
+                  ? 'AI is turned off for now. Try again later.'
                   : "Couldn't get suggestions. Check your connection.",
             ),
             const SizedBox(height: 8),

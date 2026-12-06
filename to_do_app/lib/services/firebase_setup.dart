@@ -2,8 +2,10 @@ import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:to_do_app/firebase_options.dart';
+import 'package:to_do_app/services/ai_settings.dart';
+import 'package:to_do_app/services/crash_reporting.dart';
 
-/// Starts Firebase (used for the AI features through Firebase AI Logic).
+/// Starts Firebase: AI (Firebase AI Logic), Crashlytics and Remote Config.
 ///
 /// Runs in the background after the first frame (`_initServices` in
 /// `main.dart`), like the other network services. Never throws: without a
@@ -31,6 +33,8 @@ class FirebaseSetup {
       if (Firebase.apps.isEmpty) {
         await Firebase.initializeApp(options: options);
       }
+      // First, so a failure below is reported too.
+      await _quietly(CrashReporting.attach);
       // App Check proves requests come from this app, so nobody else can
       // spend the project's Gemini quota. Debug builds use the debug provider:
       // its token is printed in logcat on first run and must be added in the
@@ -46,7 +50,17 @@ class FirebaseSetup {
       _ready = true;
     } catch (_) {
       _init = null; // allow a retry, e.g. when the AI button is pressed
-      rethrow; // AppStartup.guard swallows it and reports it
+      rethrow; // AppStartup.guard swallows it
+    }
+    // Separate from AI start-up: if it fails, AI runs on the built-in defaults.
+    await _quietly(AiSettings.attach);
+  }
+
+  static Future<void> _quietly(Future<void> Function() step) async {
+    try {
+      await step();
+    } catch (e, st) {
+      await CrashReporting.report(e, st);
     }
   }
 }

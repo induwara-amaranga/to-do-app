@@ -86,8 +86,9 @@ Future<void> _initServices(AuthProvider auth, DataProvider data) async {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // First, so start-up crashes are reported too. Off without SENTRY_DSN.
-  await CrashReporting.init();
+  // First, so start-up errors are caught; they are sent to Crashlytics once
+  // Firebase is running (never from debug builds).
+  CrashReporting.installHandlers();
   tz.initializeTimeZones();
 
   // Only what the first screen needs: local data.

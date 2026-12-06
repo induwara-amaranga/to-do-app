@@ -69,8 +69,6 @@ dependencies:
   googleapis: ^15.0.0
   flutter_secure_storage: ^9.0.0
   workmanager: ^0.7.0
-  sentry_flutter: ^9.30.2
-
   #pdf_render: ^1.4.12
   
  
@@ -81,6 +79,8 @@ dependencies:
   firebase_core: ^5.1.0
   firebase_ai: ^5.1.0
   firebase_app_check: ^0.5.1
+  firebase_crashlytics: ^6.1.0
+  firebase_remote_config: ^7.1.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
