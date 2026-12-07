@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/data/database.dart';
-import 'package:to_do_app/pages/Outlook_calendar_sync_page.dart';
+import 'package:to_do_app/pages/outlook_calendar_sync_page.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
-import 'package:to_do_app/services/Outlook_calendar_service.dart';
+import 'package:to_do_app/services/outlook_calendar_service.dart';
 import 'package:to_do_app/services/outlook_sign.dart';
 import 'package:to_do_app/services/sync_problem.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';

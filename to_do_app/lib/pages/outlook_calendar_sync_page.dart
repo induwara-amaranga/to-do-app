@@ -5,7 +5,7 @@ import 'package:to_do_app/services/sync_problem.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/components/sync_page_widgets.dart';
 import 'package:to_do_app/data/database.dart';
-import 'package:to_do_app/services/Outlook_calendar_service.dart';
+import 'package:to_do_app/services/outlook_calendar_service.dart';
 import 'package:to_do_app/providers/calendar_sync_provider.dart';
 import 'package:to_do_app/services/outlook_sign.dart';
 

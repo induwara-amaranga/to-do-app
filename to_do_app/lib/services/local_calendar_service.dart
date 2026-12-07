@@ -1,6 +1,6 @@
 import 'package:device_calendar/device_calendar.dart';
 import 'package:device_calendar/device_calendar.dart' as tz;
-import 'package:flutter/material.dart%20';
+import 'package:flutter/material.dart';
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/task.dart';
