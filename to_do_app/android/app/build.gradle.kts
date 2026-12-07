@@ -20,7 +20,7 @@ plugins {
 android {
     namespace = "com.example.to_do_app"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion ="27.0.12077973"//flutter.ndkVersion
+    ndkVersion = "28.2.13676358"
 
     packaging {
         resources {

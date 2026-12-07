@@ -1,0 +1,40 @@
+name: Flutter CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        # The Flutter project lives in a subfolder of the repo.
+        working-directory: to_do_app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          # Keep in step with the Flutter version used locally
+          # (`flutter --version`). Bump this when you upgrade.
+          flutter-version: 3.50.2
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        # Fails on errors and warnings; infos (style hints) are reported only.
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        # Timing thresholds in test/performance are tuned for a desktop and
+        # are too strict for shared CI runners, so they are excluded here.
+        run: flutter test --exclude-tags performance
