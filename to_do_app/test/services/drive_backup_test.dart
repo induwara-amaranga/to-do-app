@@ -56,6 +56,12 @@ class FakeDrive {
       if (media != null) content[id] = media;
       return http.Response(jsonEncode(files[id]), 200, headers: json);
     }
+    if (req.method == 'DELETE') {
+      final id = req.url.pathSegments.last;
+      files.remove(id);
+      content.remove(id);
+      return http.Response('', 204);
+    }
     return http.Response('not faked: ${req.method} ${req.url}', 500);
   }
 
@@ -119,6 +125,28 @@ void main() {
       expect(fake.named(GoogleDriveService.folderName), hasLength(1));
       expect(fake.named(GoogleDriveService.backupFileName), hasLength(1));
       expect(await GoogleDriveService.downloadBackup(), '{"n":3}');
+    });
+
+    test('one dated copy per day, the newest 7 kept', () async {
+      final start = DateTime(2026, 12, 1);
+      for (var i = 0; i < 10; i++) {
+        await GoogleDriveService.uploadDailyCopy('{"day":$i}', start.add(Duration(days: i)));
+      }
+      // Same day again: replaced, not added.
+      await GoogleDriveService.uploadDailyCopy('{"day":"9b"}', start.add(const Duration(days: 9)));
+      final copies = await GoogleDriveService.listCopies();
+      expect(copies, hasLength(GoogleDriveService.keepCopies));
+      expect(copies.first.day, DateTime(2026, 12, 10));
+      expect(copies.last.day, DateTime(2026, 12, 4));
+      expect(await GoogleDriveService.downloadCopy(copies.first.id), '{"day":"9b"}');
+      expect(fake.named(GoogleDriveService.folderName), hasLength(1));
+    });
+
+    test('copy names round-trip and other files are not copies', () {
+      final name = GoogleDriveService.copyNameFor(DateTime(2026, 3, 7));
+      expect(name, 'todo_backup_2026-03-07.json');
+      expect(GoogleDriveService.dateOfCopy(name), DateTime(2026, 3, 7));
+      expect(GoogleDriveService.dateOfCopy(GoogleDriveService.backupFileName), isNull);
     });
 
     test('a real backup survives the round trip through Drive', () async {

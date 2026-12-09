@@ -92,6 +92,11 @@ class BackupCodec {
     final tasks = [for (final t in data.tasks) if (seen.add(t.id)) t]
       ..sort((a, b) => a.order.compareTo(b.order));
 
+    // Tasks the backup doesn't have go to Recently deleted, so restoring
+    // the wrong backup can be undone.
+    final kept = {for (final t in tasks) t.id};
+    await db.addToBin(db.toDoList.where((t) => !kept.contains(t.id)));
+
     db.pendingDeleteIds.clear();
     db.toDoList
       ..clear()

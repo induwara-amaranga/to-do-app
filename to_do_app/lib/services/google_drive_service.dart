@@ -8,8 +8,9 @@ import 'package:to_do_app/services/sync_problem.dart';
 /// Google Drive access for backups. Uses the drive.file scope: the app sees
 /// only the folder and files it created itself.
 ///
-/// Layout: one folder "ToDoListData" holding one file "todo_backup.json",
-/// updated in place on every backup (never a new copy each time).
+/// Layout: one folder "ToDoListData" holding "todo_backup.json" (the latest
+/// backup, updated in place) and one dated copy per day,
+/// "todo_backup_2026-12-10.json", of which the newest [keepCopies] are kept.
 class GoogleDriveService {
   static const folderName = 'ToDoListData';
   static const backupFileName = 'todo_backup.json';
@@ -18,6 +19,22 @@ class GoogleDriveService {
   static const legacyFileName = 'mybox.hive';
 
   static const _folderMime = 'application/vnd.google-apps.folder';
+
+  /// Dated copies kept on Drive (one per day).
+  static const keepCopies = 7;
+  static const copyPrefix = 'todo_backup_';
+
+  /// "todo_backup_2026-12-10.json" for the local date of [day].
+  static String copyNameFor(DateTime day) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '$copyPrefix${day.year}-${two(day.month)}-${two(day.day)}.json';
+  }
+
+  /// The date in a copy's name, or null for any other file.
+  static DateTime? dateOfCopy(String name) {
+    final m = RegExp(r'^todo_backup_(\d{4}-\d{2}-\d{2})\.json$').firstMatch(name);
+    return m == null ? null : DateTime.tryParse(m[1]!);
+  }
 
   // Getter so a sign-in done anywhere else in the app is picked up.
   static drive.DriveApi get _api {
@@ -85,6 +102,56 @@ class GoogleDriveService {
     }
   }
 
+  /// Writes [json] as the dated copy for [day] (today's copy is replaced if
+  /// it exists), then deletes all but the newest [keepCopies] copies.
+  static Future<void> uploadDailyCopy(String json, DateTime day) async {
+    final folderId = await getOrCreateFolder();
+    final name = copyNameFor(day);
+    final bytes = utf8.encode(json);
+    final media = drive.Media(
+      Stream.value(bytes),
+      bytes.length,
+      contentType: 'application/json',
+    );
+    final existing = await findFile(folderId, name);
+    if (existing != null) {
+      await _api.files.update(drive.File(), existing.id!, uploadMedia: media);
+    } else {
+      await _api.files.create(
+        drive.File()
+          ..name = name
+          ..mimeType = 'application/json'
+          ..parents = [folderId],
+        uploadMedia: media,
+      );
+    }
+    final copies = await listCopies(folderId: folderId);
+    for (final old in copies.skip(keepCopies)) {
+      await _api.files.delete(old.id);
+    }
+  }
+
+  /// The dated copies, newest first.
+  static Future<List<BackupCopy>> listCopies({String? folderId}) async {
+    folderId ??= await findFolder();
+    if (folderId == null) return [];
+    final res = await _api.files.list(
+      q: "name contains '$copyPrefix' and '$folderId' in parents and trashed = false",
+      spaces: 'drive',
+      $fields: 'files(id, name, modifiedTime)',
+    );
+    final copies = <BackupCopy>[
+      for (final f in res.files ?? const <drive.File>[])
+        if (f.id != null && dateOfCopy(f.name ?? '') != null)
+          BackupCopy(f.id!, dateOfCopy(f.name!)!, f.modifiedTime),
+    ]..sort((a, b) => b.day.compareTo(a.day));
+    return copies;
+  }
+
+  /// A dated copy's text.
+  static Future<String> downloadCopy(String fileId) async =>
+      utf8.decode(await _download(fileId));
+
   /// The backup file's text, or null if there is no backup.
   static Future<String?> downloadBackup() async {
     final folderId = await findFolder();
@@ -115,4 +182,14 @@ class GoogleDriveService {
     }
     return out;
   }
+}
+
+/// One dated backup copy on Drive.
+class BackupCopy {
+  final String id;
+
+  /// The (local) day the copy was made.
+  final DateTime day;
+  final DateTime? modifiedTime;
+  const BackupCopy(this.id, this.day, this.modifiedTime);
 }

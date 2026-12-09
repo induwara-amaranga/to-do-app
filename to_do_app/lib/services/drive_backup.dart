@@ -28,7 +28,11 @@ class DriveBackup {
     return _running ??= () async {
       try {
         await _ready();
-        await GoogleDriveService.uploadBackup(BackupCodec.encode(db));
+        final json = BackupCodec.encode(db);
+        await GoogleDriveService.uploadBackup(json);
+        // A dated copy per day (the last 7 are kept), so a mistake that
+        // reached the latest backup can still be undone from an older one.
+        await GoogleDriveService.uploadDailyCopy(json, DateTime.now());
         db.lastBackupAt = DateTime.now().toUtc();
       } finally {
         _running = null;
@@ -56,6 +60,18 @@ class DriveBackup {
     final json = await GoogleDriveService.downloadBackup();
     if (json != null) return BackupCodec.decode(json);
     return _fetchLegacy();
+  }
+
+  /// The dated copies on Drive, newest first (empty if none).
+  static Future<List<BackupCopy>> listCopies() async {
+    await _ready();
+    return GoogleDriveService.listCopies();
+  }
+
+  /// One dated copy.
+  static Future<BackupData> fetchCopy(BackupCopy copy) async {
+    await _ready();
+    return BackupCodec.decode(await GoogleDriveService.downloadCopy(copy.id));
   }
 
   static Future<BackupData?> _fetchLegacy() async {

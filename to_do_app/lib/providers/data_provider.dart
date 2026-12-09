@@ -57,6 +57,9 @@ class DataProvider extends ChangeNotifier {
   }
 
   Future<void> deleteTaskAt(int index) async {
+    if (index >= 0 && index < db.toDoList.length) {
+      await db.addToBin([db.toDoList[index]]);
+    }
     await db.removeTaskAt(index);
     markTasksChanged();
   }

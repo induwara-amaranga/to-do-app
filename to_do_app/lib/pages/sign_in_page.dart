@@ -8,7 +8,9 @@ import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:intl/intl.dart';
 import 'package:to_do_app/data/backup.dart';
+import 'package:to_do_app/services/background_sync.dart';
 import 'package:to_do_app/services/drive_backup.dart';
+import 'package:to_do_app/services/google_drive_service.dart';
 import 'package:to_do_app/services/notification_service.dart';
 import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/sync/sync_engine.dart';
@@ -66,16 +68,37 @@ class _MyWidgetState extends State<SignInPage> {
   Future<void> _setAutoBackup(bool on) async {
     widget.db.autoBackup = on;
     setState(() {});
+    // Daily, also while the app is closed (Android).
+    await BackgroundSync.configureBackup(widget.db);
     if (on) await _backup(); // a first backup now, then daily
   }
 
   Future<void> _restore() async {
     setState(() => _busy = true);
     BackupData? data;
-    final ok = await _runDriveJob(() async => data = await DriveBackup.fetch());
+    var copies = <BackupCopy>[];
+    final ok = await _runDriveJob(() async {
+      data = await DriveBackup.fetch();
+      copies = await DriveBackup.listCopies();
+    });
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
+
+    // Older daily copies: let the user pick one instead of the latest.
+    if (copies.isNotEmpty) {
+      final picked = await _pickBackup(data, copies);
+      if (picked == null || !mounted) return;
+      if (picked is BackupCopy) {
+        setState(() => _busy = true);
+        final ok = await _runDriveJob(
+          () async => data = await DriveBackup.fetchCopy(picked),
+        );
+        if (!mounted) return;
+        setState(() => _busy = false);
+        if (!ok) return;
+      }
+    }
     final backup = data;
     if (backup == null) {
       _snack('No backup found on Google Drive for this account.');
@@ -92,7 +115,8 @@ class _MyWidgetState extends State<SignInPage> {
         content: Text(
           'The backup$when has ${backup.tasks.length} tasks. It replaces the '
           '${widget.db.toDoList.length} tasks on this phone. Tasks added since the '
-          'backup are removed, also from your synced calendars.',
+          'backup are removed, also from your synced calendars; they stay in '
+          'Recently deleted for ${ToDoDataBase.binDays} days.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -118,6 +142,50 @@ class _MyWidgetState extends State<SignInPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// The latest backup ([latest], returned as itself) or one of the daily
+  /// copies. Null if cancelled.
+  Future<Object?> _pickBackup(BackupData? latest, List<BackupCopy> copies) {
+    String fmt(DateTime d) => DateFormat('EEE d MMM yyyy').format(d);
+    return showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      builder:
+          (ctx) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Text(
+                    'Which backup?',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                if (latest != null)
+                  ListTile(
+                    leading: const Icon(Icons.cloud_done_outlined),
+                    title: const Text('Latest backup'),
+                    subtitle: Text(
+                      latest.exportedAt == null
+                          ? '${latest.tasks.length} tasks'
+                          : '${DateFormat('d MMM yyyy, HH:mm').format(latest.exportedAt!.toLocal())}'
+                              ' · ${latest.tasks.length} tasks',
+                    ),
+                    onTap: () => Navigator.pop(ctx, latest),
+                  ),
+                for (final c in copies)
+                  ListTile(
+                    leading: const Icon(Icons.history),
+                    title: Text(fmt(c.day)),
+                    subtitle: const Text('Daily copy'),
+                    onTap: () => Navigator.pop(ctx, c),
+                  ),
+              ],
+            ),
+          ),
+    );
   }
 
   /// Reminders of restored tasks are scheduled again on this phone.
@@ -388,7 +456,8 @@ class _MyWidgetState extends State<SignInPage> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Backs up your tasks to Google Drive once a day, when the app opens',
+                        'Backs up your tasks to Google Drive once a day, even when the app is closed. '
+                        'The last ${GoogleDriveService.keepCopies} days are kept.',
                         style: TextStyle(
                           fontSize: 14,
                           color: context.appColors.muted,

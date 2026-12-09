@@ -82,7 +82,8 @@ annotations. The `TypeAdapter` subclasses (`TaskAdapter`, `SubTaskAdapter`,
 
 Hive boxes (opened in `ToDoDataBase.openBoxes()`, `lib/data/database.dart`):
 `tasks` (`Task`), `localCalTasks`/`googleCalTasks`/`outlookCalTasks`
-(`CalendarEvent`), `meta` (settings, categories, sync config), `fileMetaBox`.
+(`CalendarEvent`), `meta` (settings, categories, sync config), `fileMetaBox`,
+`syncLinks`, `deletedTasks` (Recently deleted, plain maps).
 
 Schema migrations are tracked via `kCurrentSchemaVersion` and
 `ToDoDataBase.runMigrations()`. There's also a one-time legacy path,
@@ -202,9 +203,41 @@ it only tracks sync-in-progress/percentage for the UI spinner.
 device-specific) to `ToDoListData/todo_backup.json`, updated in place.
 Restore replaces tasks and categories, keeps sync links (calendars follow on
 the next sync; events are matched by task id) and reschedules reminders. It
-still reads the very old `mybox.hive` backups. Optional daily auto-backup runs
-at launch (`db.autoBackup`, `db.lastBackupAt`). Never upload or overwrite
-live Hive files.
+still reads the very old `mybox.hive` backups. Every backup also writes a
+dated copy `todo_backup_YYYY-MM-DD.json` (one per day, newest
+`GoogleDriveService.keepCopies` = 7 kept); Restore offers the latest backup
+or a dated copy, and tasks a restore removes go to Recently deleted.
+Optional daily auto-backup (`db.autoBackup`, `db.lastBackupAt`) runs at
+launch and, on Android, from a WorkManager job (`BackgroundSync.runBackup`,
+task `todo.autoBackup`, every 6 h, uploads when 20 h have passed). Both
+background jobs share `_runWithBoxes`: a run that finds the app alive asks
+it to do the work (`'sync'` / `'backup'` commands), and a run that finds
+the other job alive skips. Never upload or overwrite live Hive files.
+
+### Recently deleted, export, app lock
+
+- **Recently deleted** (`models/deleted_task.dart`, `db.addToBin` /
+  `deletedTasks` / `restoreFromBin` / `purgeBin`, UI
+  `pages/recently_deleted_page.dart`, from the drawer and Settings › Data &
+  privacy): every delete path copies the task into the bin first (task page
+  and calendar page deletes, `DataProvider.deleteTaskAt`, the sync engine's
+  `_deleteTask` with the calendar it came from, backup restore). Entries
+  older than `ToDoDataBase.binDays` (30) are purged at launch. Restore puts
+  the task back with its id, forgets stale links, and the next sync
+  re-links its events by the stored task id or writes new ones. Undo
+  removes the bin copy. Remove Past Tasks and Reset app data do not use
+  the bin (Reset empties it).
+- **Export** (`services/task_export.dart`): pure `toCsv` (local times, BOM,
+  formula-safe cells) and ICS (`VEVENT` per dated task, UTC times, same
+  30-minute length as synced events, RRULE with UTC `UNTIL`, EXDATE,
+  folded lines); `share` writes a temp file and opens the share sheet.
+- **App lock** (`db.appLock`, `services/app_lock.dart` over `local_auth`,
+  `components/lock_gate.dart` in `MaterialApp.builder`): uses the phone's
+  biometrics or screen lock (no app PIN). Locks at launch and after more
+  than `AppLock.relockAfter` (1 min) in the background; turning it on or off
+  needs a successful unlock. Requires `MainActivity` to extend
+  `FlutterFragmentActivity` and the `USE_BIOMETRIC` permission. Hive boxes
+  are not encrypted.
 
 ### Notifications
 

@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:to_do_app/data/database.dart";
 import "package:to_do_app/pages/import_ics_page.dart";
+import "package:to_do_app/pages/recently_deleted_page.dart";
 import "package:to_do_app/pages/settings_page.dart";
 import "package:to_do_app/pages/sign_in_page.dart";
 import "package:provider/provider.dart";
@@ -174,6 +175,24 @@ class _MyDrawerState extends State<MyDrawer> {
                       context,
                       MaterialPageRoute(
                         builder: (_) => SettingsPage(db: widget.db),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 4),
+                _DrawerItem(
+                  icon: Icons.restore_from_trash_outlined,
+                  title: "Recently deleted",
+                  onTap: () async {
+                    Navigator.pop(context); // close drawer first
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder:
+                            (_) => RecentlyDeletedPage(
+                              db: widget.db,
+                              onRestored: widget.onImported,
+                            ),
                       ),
                     );
                   },

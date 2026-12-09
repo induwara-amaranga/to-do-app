@@ -199,6 +199,7 @@ class _CalendarPageState extends State<CalendarPage> {
     for (int id in task.notificationIds) {
       await NotificationService.cancelNotification(id);
     }
+    await db.addToBin([task]); // Recently deleted
     // Deletes one record from the box rather than rewriting every box.
     await db.removeTaskAt(db.toDoList.indexOf(task));
     await CordinateCalendars.deleteTaskFromCalendars(db, task);

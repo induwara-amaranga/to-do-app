@@ -28,6 +28,8 @@ import 'package:to_do_app/services/background_sync.dart';
 import 'package:to_do_app/services/reminder_rescheduler.dart';
 import 'package:to_do_app/services/sync_setup.dart';
 import 'package:to_do_app/services/crash_reporting.dart';
+import 'package:to_do_app/services/drive_backup.dart';
+import 'package:to_do_app/components/lock_gate.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 final ToDoDataBase db = ToDoDataBase();
@@ -108,6 +110,10 @@ void main() async {
   // The zone first: the v4 migration evaluates repeat rules on local time.
   AppStartup.applySavedTimeZone(db);
   await db.runMigrations();
+  // Recently deleted keeps tasks for 30 days.
+  await AppStartup.guard(() => db.purgeBin());
+  // A background backup run that finds the app alive asks it to back up.
+  BackgroundSync.onBackupRequested = () => DriveBackup.autoBackupIfDue(db);
 
   // Signed out until the background restore below finishes; it updates this.
   final authProvider = AuthProvider();
@@ -154,6 +160,9 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       navigatorKey: navigatorKey,
       theme: Provider.of<ThemeProvider>(context).themeData,
+      // App lock (Settings › Data & privacy) covers every route.
+      builder: (context, child) =>
+          LockGate(enabled: () => db.appLock, child: child ?? const SizedBox()),
       initialRoute: '/',
       routes: {
         '/':

@@ -8,6 +8,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/services/app_startup.dart';
+import 'package:to_do_app/services/drive_backup.dart';
 import 'package:to_do_app/services/google_sign.dart';
 import 'package:to_do_app/services/reminder_rescheduler.dart';
 import 'package:to_do_app/services/sync_setup.dart';
@@ -18,14 +19,16 @@ import 'package:workmanager/workmanager.dart';
 @pragma('vm:entry-point')
 void backgroundSyncDispatcher() {
   Workmanager().executeTask((task, input) async {
-    if (task != BackgroundSync.taskName) return true;
-    return BackgroundSync.runOnce();
+    if (task == BackgroundSync.taskName) return BackgroundSync.runOnce();
+    if (task == BackgroundSync.backupTaskName) return BackgroundSync.runBackup();
+    return true;
   });
 }
 
 /// Hourly calendar sync while the app is closed (Android only), so changes
 /// made in a calendar arrive, and reminders follow them, before the app is
-/// opened.
+/// opened. Also runs the daily automatic Google Drive backup
+/// ([ToDoDataBase.autoBackup]) while the app is closed.
 ///
 /// The app and a background run must never have the Hive boxes open at the
 /// same time (two isolates writing one file corrupts it). Both run in the
@@ -40,6 +43,16 @@ class BackgroundSync {
   static const uiPortName = 'todo_app_ui';
   static const bgPortName = 'todo_app_background_sync';
   static const _frequency = Duration(hours: 1);
+
+  static const backupTaskName = 'todo.autoBackup';
+  static const _backupUniqueName = 'todo.autoBackup.periodic';
+
+  /// Checked this often; [DriveBackup.autoBackupIfDue] uploads once a day.
+  static const _backupFrequency = Duration(hours: 6);
+
+  /// Set by the app: runs the automatic backup with the app's own boxes
+  /// when a background run finds the app alive.
+  static Future<void> Function()? onBackupRequested;
 
   static bool get _supported => !kIsWeb && Platform.isAndroid;
 
@@ -63,8 +76,38 @@ class BackgroundSync {
       } else {
         await Workmanager().cancelByUniqueName(_uniqueName);
       }
+      await _configureBackup(db);
     } catch (e) {
       debugPrint('Background sync setup failed: $e');
+    }
+  }
+
+  /// Registers or cancels the automatic-backup job to match
+  /// [ToDoDataBase.autoBackup]. Call when that setting changes.
+  static Future<void> configureBackup(ToDoDataBase db) async {
+    if (!_supported) return;
+    try {
+      await Workmanager().initialize(backgroundSyncDispatcher);
+      await _configureBackup(db);
+    } catch (e) {
+      debugPrint('Automatic backup setup failed: $e');
+    }
+  }
+
+  static Future<void> _configureBackup(ToDoDataBase db) async {
+    if (db.autoBackup) {
+      await Workmanager().registerPeriodicTask(
+        _backupUniqueName,
+        backupTaskName,
+        frequency: _backupFrequency,
+        initialDelay: const Duration(minutes: 30),
+        existingWorkPolicy: ExistingWorkPolicy.keep,
+        constraints: Constraints(networkType: NetworkType.connected),
+        backoffPolicy: BackoffPolicy.exponential,
+        backoffPolicyDelay: const Duration(minutes: 30),
+      );
+    } else {
+      await Workmanager().cancelByUniqueName(_backupUniqueName);
     }
   }
 
@@ -100,6 +143,7 @@ class BackgroundSync {
       if (msg is List && msg.length == 2 && msg[1] is SendPort) {
         (msg[1] as SendPort).send('ok');
         if (msg[0] == 'sync') SyncEngine.requestSoon(delay: Duration.zero);
+        if (msg[0] == 'backup') onBackupRequested?.call();
       }
     });
   }
@@ -125,11 +169,46 @@ class BackgroundSync {
 
   // ─── Background side ──────────────────────────────────────────────────
 
-  /// One background run. Returns true when the job is done (WorkManager
+  /// One background sync. Returns true when the job is done (WorkManager
   /// retries on false).
-  static Future<bool> runOnce() async {
-    // The app is alive in this process: it syncs with its own boxes.
-    if (await _isAlive(uiPortName, 'sync')) return true;
+  static Future<bool> runOnce() => _runWithBoxes('sync', (db, stopped) async {
+    if (!db.backgroundSync) return;
+    final engine = SyncSetup.createEngine(db, background: true)
+      ..shouldStop = stopped;
+    if (engine.enabledRemotes.isEmpty && engine.activeOneWay.isEmpty) return;
+
+    final usesGoogle = engine.enabledRemotes.contains('google') ||
+        engine.activeOneWay.any((c) => c.remote == 'google');
+    if (usesGoogle) await GoogleAuthService.signInSilently();
+    await engine.syncAll();
+    if (!stopped()) await ReminderRescheduler.run(db);
+  });
+
+  /// One automatic-backup check: uploads to Drive if a day has passed since
+  /// the last backup.
+  static Future<bool> runBackup() => _runWithBoxes('backup', (db, stopped) async {
+    if (!db.autoBackup) return;
+    final last = db.lastBackupAt;
+    if (last != null &&
+        DateTime.now().toUtc().difference(last) < DriveBackup.autoInterval) {
+      return; // not due: don't even sign in
+    }
+    await GoogleAuthService.signInSilently();
+    if (stopped()) return;
+    await DriveBackup.autoBackupIfDue(db);
+  });
+
+  /// Opens the boxes for [job] unless the app is alive in this process (then
+  /// [command] asks the app to do the work instead), and always closes them.
+  static Future<bool> _runWithBoxes(
+    String command,
+    Future<void> Function(ToDoDataBase db, bool Function() stopped) job,
+  ) async {
+    // The app is alive in this process: it does the work with its own boxes.
+    if (await _isAlive(uiPortName, command)) return true;
+    // The other job (sync or backup) has the boxes open: skip this run, the
+    // next periodic one tries again.
+    if (await _isAlive(bgPortName, 'ping')) return true;
 
     var stop = false;
     final port = ReceivePort();
@@ -142,6 +221,9 @@ class BackgroundSync {
       }
     });
 
+    // WorkManager stops a job after 10 minutes. The run is never abandoned
+    // half way (the boxes are closed below): it is asked to stop instead.
+    final limit = Timer(const Duration(minutes: 8), () => stop = true);
     try {
       tzdata.initializeTimeZones();
       await Hive.initFlutter();
@@ -149,32 +231,16 @@ class BackgroundSync {
       if (!await ToDoDataBase.diskSchemaIsCurrent()) return true;
       final db = ToDoDataBase();
       await db.openBoxes();
-      if (db.isFreshInstall || !db.backgroundSync) return true;
+      if (db.isFreshInstall) return true;
       db.loadData();
       AppStartup.applySavedTimeZone(db);
-
-      final engine = SyncSetup.createEngine(db, background: true)
-        ..shouldStop = (() => stop);
-      if (engine.enabledRemotes.isEmpty && engine.activeOneWay.isEmpty) return true;
-
-      final usesGoogle = engine.enabledRemotes.contains('google') ||
-          engine.activeOneWay.any((c) => c.remote == 'google');
-      if (usesGoogle) await GoogleAuthService.signInSilently();
-
-      // WorkManager stops a job after 10 minutes. The run is never abandoned
-      // half way (the boxes are closed below): it is asked to stop instead.
-      final limit = Timer(const Duration(minutes: 8), () => stop = true);
-      try {
-        await engine.syncAll();
-      } finally {
-        limit.cancel();
-      }
-      if (!stop) await ReminderRescheduler.run(db);
+      await job(db, () => stop);
       return true;
     } catch (e) {
-      debugPrint('Background sync failed: $e');
-      return true; // the next hourly run tries again
+      debugPrint('Background $command failed: $e');
+      return true; // the next periodic run tries again
     } finally {
+      limit.cancel();
       try {
         await Hive.close();
       } catch (_) {}

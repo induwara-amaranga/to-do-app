@@ -289,7 +289,7 @@ class SyncEngine {
       // Deleted in the calendar.
       if (ev == null) {
         if (link.base != null && fieldsEqual(local, link.base)) {
-          await _deleteTask(task);
+          await _deleteTask(task, from: _sourceOf(remote.key));
           await db.removeLink(link);
           report.hubDeleted++;
         } else {
@@ -669,7 +669,7 @@ class SyncEngine {
         if (task != null) {
           RepeatSeries.anchor(task);
           if (base != null && fieldsEqual(TaskFields.of(task), base)) {
-            await _deleteTask(task);
+            await _deleteTask(task, from: _sourceOf(c.remote));
             report.hubDeleted++;
           }
           // Changed in the app since: kept, as an ordinary task.
@@ -792,10 +792,17 @@ class SyncEngine {
     return start.isAfter(DateTime.now().toUtc().subtract(const Duration(days: 60)));
   }
 
-  Future<void> _deleteTask(Task task) async {
+  /// A calendar deleted the task: it goes to Recently deleted, so a delete
+  /// made in a calendar (perhaps by mistake) can be undone in the app.
+  Future<void> _deleteTask(Task task, {required String from}) async {
     final ids = List<int>.of(task.notificationIds);
     task.notificationIds = [];
     if (ids.isNotEmpty) await cancelNotifications?.call(ids);
+    try {
+      await db.addToBin([task], from: from);
+    } catch (e) {
+      debugPrint('Could not keep ${task.id} in Recently deleted: $e');
+    }
     await db.removeTasks([task]);
   }
 

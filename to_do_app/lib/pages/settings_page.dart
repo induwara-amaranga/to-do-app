@@ -4,6 +4,9 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:to_do_app/components/ringtone_picker.dart';
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/pages/one_way_calendars_page.dart';
+import 'package:to_do_app/pages/recently_deleted_page.dart';
+import 'package:to_do_app/services/app_lock.dart';
+import 'package:to_do_app/services/task_export.dart';
 import 'package:to_do_app/pages/sync_status_page.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
@@ -461,6 +464,71 @@ class _SettingsPageState extends State<SettingsPage> {
     widget.db.saveSettings();
   }
 
+  void _snackMsg(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// App lock can only be turned on (and off) by passing the phone's own
+  /// unlock prompt, so nobody holding an unlocked phone can switch it off.
+  Future<void> _setAppLock(bool on) async {
+    if (on && !await AppLock.isSupported()) {
+      _snackMsg('Set up a screen lock or fingerprint on this phone first.');
+      return;
+    }
+    final ok = await AppLock.authenticate(
+      reason: on ? 'Confirm to turn on App lock' : 'Confirm to turn off App lock',
+    );
+    if (!ok || !mounted) return;
+    setState(() => widget.db.appLock = on);
+  }
+
+  /// Export: pick CSV or ICS, then the share sheet.
+  Future<void> _export() async {
+    final format = await showModalBottomSheet<ExportFormat>(
+      context: context,
+      showDragHandle: true,
+      builder:
+          (ctx) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.table_chart_outlined),
+                  title: const Text('Spreadsheet (CSV)'),
+                  subtitle: const Text('Every task, for Excel or Google Sheets'),
+                  onTap: () => Navigator.pop(ctx, ExportFormat.csv),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.event_outlined),
+                  title: const Text('Calendar (ICS)'),
+                  subtitle: const Text('Tasks with a date, for any calendar app'),
+                  onTap: () => Navigator.pop(ctx, ExportFormat.ics),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+    );
+    if (format == null) return;
+    if (widget.db.toDoList.isEmpty) {
+      _snackMsg('There are no tasks to export.');
+      return;
+    }
+    try {
+      final r = await TaskExport.share(format, widget.db.toDoList);
+      if (r.skipped > 0) {
+        _snackMsg(
+          'Exported ${r.count} tasks. ${r.skipped} without a date were left out.',
+        );
+      }
+    } catch (e) {
+      _snackMsg("Couldn't export: $e");
+    }
+  }
+
   /// Lets the user choose how many past tasks to keep. Choosing a limit that
   /// would delete tasks right now asks first, saying how many.
   Future<void> _pickPastTaskLimit() async {
@@ -774,6 +842,52 @@ class _SettingsPageState extends State<SettingsPage> {
                   );
                   if (v != null) _set(_s.copyWith(language: v));
                 },
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+
+          // Data & privacy
+          const _SectionLabel('Data & privacy'),
+          _Card(
+            children: [
+              _Row(
+                icon: Icons.restore_from_trash_outlined,
+                color: 'red',
+                title: 'Recently Deleted',
+                subtitle:
+                    'Deleted tasks are kept for ${ToDoDataBase.binDays} days',
+                chevron: true,
+                trailing: Builder(
+                  builder: (_) {
+                    final n = widget.db.deletedTasks.length;
+                    return n == 0 ? const SizedBox.shrink() : _ValueBadge('$n');
+                  },
+                ),
+                onTap:
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RecentlyDeletedPage(db: widget.db),
+                      ),
+                    ).then((_) {
+                      if (mounted) setState(() {});
+                    }),
+              ),
+              _Row(
+                icon: Icons.ios_share,
+                color: 'green',
+                title: 'Export Tasks',
+                subtitle: 'CSV for spreadsheets, ICS for calendars',
+                chevron: true,
+                onTap: _export,
+              ),
+              _Row(
+                icon: Icons.lock_outline,
+                color: 'indigo',
+                title: 'App Lock',
+                subtitle: 'Fingerprint, face or screen lock to open',
+                trailing: _Toggle(widget.db.appLock, _setAppLock),
               ),
             ],
           ),
@@ -1699,6 +1813,7 @@ class AccountPage extends StatelessWidget {
                   Navigator.pop(ctx);
                   await db.clearToDoList();
                   await db.clearAllCalTasks();
+                  await db.emptyBin();
                   if (context.mounted) {
                     Navigator.pushNamedAndRemoveUntil(
                       context,

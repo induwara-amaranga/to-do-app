@@ -124,12 +124,24 @@ class DateTimeUtilsHelper {
 
   /// Converts a  DateTime with local values (assumed in tz.local) to UTC
   static DateTime toUtcUsingLocal(DateTime dateTime) {
-    // Wrap the DateTime in tz.TZDateTime using tz.local
-    //from tz of dateTime to utc
-    final localTzDateTime = tz.TZDateTime.from(dateTime, tz.local);
+    // A UTC value or a TZDateTime (e.g. a device calendar event) is already
+    // an exact instant: only convert it.
+    if (dateTime.isUtc || dateTime is tz.TZDateTime) return dateTime.toUtc();
 
-    // Convert to UTC
-    return localTzDateTime.toUtc();
+    // A plain DateTime holds wall-clock values picked in the app's zone.
+    // Read them in tz.local, not the device zone: the two differ when the
+    // user picked a time zone in Settings (and on a UTC CI machine).
+    return tz.TZDateTime(
+      tz.local,
+      dateTime.year,
+      dateTime.month,
+      dateTime.day,
+      dateTime.hour,
+      dateTime.minute,
+      dateTime.second,
+      dateTime.millisecond,
+      dateTime.microsecond,
+    ).toUtc();
   }
 
   /// Converts a DateTime with UTC values (or any DateTime) to tz.local time

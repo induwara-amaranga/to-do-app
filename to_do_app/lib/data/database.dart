@@ -1,6 +1,7 @@
 import 'package:hive/hive.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:to_do_app/models/calendar_event.dart';
+import 'package:to_do_app/models/deleted_task.dart';
 import 'package:to_do_app/models/settings.dart';
 import 'package:to_do_app/models/sub_task.dart';
 import 'package:to_do_app/models/task.dart';
@@ -33,6 +34,10 @@ class ToDoDataBase {
   static const _boxMeta = 'meta';
   static const _boxLegacy = 'mybox';
   static const _boxLinks = 'syncLinks';
+  static const _boxBin = 'deletedTasks';
+
+  /// How long deleted tasks stay in the Recently deleted bin.
+  static const binDays = 30;
 
   List<Task> toDoList = [];
   List<CalendarEvent> localCalTasks = [];
@@ -83,6 +88,7 @@ class ToDoDataBase {
       Hive.box<CalendarEvent>(_boxOutlookCal);
   Box get _metaBox => Hive.box(_boxMeta);
   Box get _linksBox => Hive.box(_boxLinks);
+  Box get _binBox => Hive.box(_boxBin);
 
   String get boxPath => _metaBox.path ?? '';
 
@@ -126,6 +132,7 @@ class ToDoDataBase {
       Hive.openBox<CalendarEvent>(_boxOutlookCal),
       Hive.openBox('fileMetaBox'),
       Hive.openBox(_boxLinks),
+      Hive.openBox(_boxBin),
       if (needsLegacy) Hive.openBox(_boxLegacy),
     ]);
     await _migrateTaskKeys();
@@ -417,6 +424,96 @@ class ToDoDataBase {
   /// Hourly calendar sync while the app is closed. On by default.
   bool get backgroundSync => _metaBox.get('backgroundSync') != false;
   set backgroundSync(bool on) => _metaBox.put('backgroundSync', on);
+
+  /// Ask for the phone's fingerprint, face or screen lock when the app
+  /// opens (Settings › Data & privacy › App lock).
+  bool get appLock => Hive.isBoxOpen(_boxMeta) && _metaBox.get('appLock') == true;
+  set appLock(bool on) => _metaBox.put('appLock', on);
+
+  // ─── Recently deleted ────────────────────────────────────────────────
+  //
+  // Deleted tasks are copied into the `deletedTasks` box (keyed by task id)
+  // and kept for [binDays] days. Restoring puts the task back with the same
+  // id, so the sync engine matches its calendar events by id again (or
+  // writes new ones) instead of creating duplicates.
+
+  /// The bin, newest first. Empty when the data isn't open (widget tests).
+  List<DeletedTask> get deletedTasks {
+    if (!Hive.isBoxOpen(_boxBin)) return [];
+    final all = _binBox.values.map(DeletedTask.fromMap).whereType<DeletedTask>().toList()
+      ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+    return all;
+  }
+
+  /// Puts copies of [tasks] in the bin. [from] says where the delete came
+  /// from ('app' or the calendar that deleted it). A task already in the
+  /// bin is replaced by the newer copy.
+  Future<void> addToBin(
+    Iterable<Task> tasks, {
+    String from = 'app',
+    DateTime? nowUtc,
+  }) async {
+    final at = (nowUtc ?? DateTime.now()).toUtc();
+    final rows = {
+      for (final t in tasks)
+        if (t.id.isNotEmpty)
+          t.id: DeletedTask(task: t, deletedAt: at, from: from).toMap(),
+    };
+    if (rows.isEmpty || !Hive.isBoxOpen(_boxBin)) return;
+    await _binBox.putAll(rows);
+  }
+
+  /// Deletes these bin entries for good.
+  Future<void> removeFromBin(Iterable<String> taskIds) async {
+    if (!Hive.isBoxOpen(_boxBin)) return;
+    await _binBox.deleteAll(taskIds.toList());
+  }
+
+  Future<void> emptyBin() async {
+    if (Hive.isBoxOpen(_boxBin)) await _binBox.clear();
+  }
+
+  /// Removes entries older than [binDays] days. Returns how many.
+  Future<int> purgeBin({DateTime? nowUtc}) async {
+    if (!Hive.isBoxOpen(_boxBin)) return 0;
+    final cutoff = (nowUtc ?? DateTime.now())
+        .toUtc()
+        .subtract(const Duration(days: binDays));
+    final doomed = <dynamic>[];
+    for (final key in _binBox.keys) {
+      final d = DeletedTask.fromMap(_binBox.get(key));
+      if (d == null || d.deletedAt.isBefore(cutoff)) doomed.add(key);
+    }
+    await _binBox.deleteAll(doomed);
+    return doomed.length;
+  }
+
+  /// Moves a task from the bin back to the end of the list, with its own
+  /// id. Returns the restored task, or null if it isn't in the bin. If a
+  /// task with that id is already in the list (a calendar brought it back),
+  /// the bin entry is just dropped and that task is returned.
+  ///
+  /// Links left from before the delete (a sync that hasn't run since) are
+  /// forgotten: the engine then matches the task's events by the id stored
+  /// in them, or writes new ones, and the restored task counts as the
+  /// newest change.
+  Future<Task?> restoreFromBin(String taskId) async {
+    final entry = DeletedTask.fromMap(_binBox.get(taskId));
+    if (entry == null) return null;
+    await _binBox.delete(taskId);
+    final existing = toDoList.where((t) => t.id == taskId).firstOrNull;
+    if (existing != null) return existing;
+    final task = entry.task
+      ..notificationIds = []
+      ..remoteEventIds = ['', '', ''];
+    pendingDeleteIds.remove(taskId);
+    final stale = links.values.where((l) => l.taskId == taskId).toList();
+    for (final l in stale) {
+      await removeLink(l);
+    }
+    await appendTask(task); // also stamps updatedAt
+    return task;
+  }
 
   // ─── Task templates ──────────────────────────────────────────────────
 

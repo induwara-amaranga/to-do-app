@@ -153,6 +153,21 @@ void main() {
       );
     });
 
+    test('toUtcUsingLocal uses tz.local, not the device zone', () {
+      final saved = tz.local;
+      tz.setLocalLocation(tz.getLocation('America/New_York')); // UTC-5 in Jan
+      addTearDown(() => tz.setLocalLocation(saved));
+      final r = DateTimeUtilsHelper.toUtcUsingLocal(DateTime(2025, 1, 1, 10, 0));
+      expect(r, DateTime.utc(2025, 1, 1, 15, 0));
+    });
+
+    test('toUtcUsingLocal keeps UTC and TZDateTime instants as they are', () {
+      final utc = DateTime.utc(2025, 1, 1, 10, 0);
+      expect(DateTimeUtilsHelper.toUtcUsingLocal(utc), utc);
+      final ny = tz.TZDateTime(tz.getLocation('America/New_York'), 2025, 1, 1, 10);
+      expect(DateTimeUtilsHelper.toUtcUsingLocal(ny), DateTime.utc(2025, 1, 1, 15, 0));
+    });
+
     test('locationFromTimeZoneLabel resolves friendly labels', () {
       expect(
         DateTimeUtilsHelper.locationFromTimeZoneLabel(

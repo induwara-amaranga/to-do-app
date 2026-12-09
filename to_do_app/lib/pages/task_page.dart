@@ -379,6 +379,9 @@ class _TaskPageState extends State<TaskPage>
     _pendingDeletes[deletedTask.id] = deletedTask;
     // Keeps the sync engine off its calendar events until Undo has expired.
     db.pendingDeleteIds.add(deletedTask.id);
+    // A copy goes to Recently deleted now, so it survives the app being
+    // closed during the Undo window.
+    await db.addToBin([deletedTask]);
 
     // Deletes one record from the box rather than rewriting all of them.
     await db.removeTaskAt(index);
@@ -412,6 +415,7 @@ class _TaskPageState extends State<TaskPage>
     // reminders and events are gone, so don't resurrect a half-task.
     if (_pendingDeletes.remove(task.id) == null) return;
     db.pendingDeleteIds.remove(task.id);
+    db.removeFromBin([task.id]);
     if (!mounted) return;
     // Other deletes may have shortened the list since; insertTaskAt clamps.
     // The list changes immediately; the box write is a single record.
