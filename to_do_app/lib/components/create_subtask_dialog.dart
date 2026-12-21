@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 
 class AddSubTaskDialog extends StatefulWidget {
   final Function(Map<String, dynamic>) onAdd;
@@ -28,14 +29,15 @@ class _AddSubTaskDialogState extends State<AddSubTaskDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return AlertDialog(
-      title: const Text("Add Subtask"),
+      title: Text(l.taskEditAddSubtaskTitle),
       content: Column(
         //mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _nameController,
-            decoration: const InputDecoration(labelText: "Subtask Name"),
+            decoration: InputDecoration(labelText: l.taskEditSubtaskName),
           ),
           const SizedBox(height: 10),
           TextButton.icon(
@@ -49,7 +51,7 @@ class _AddSubTaskDialogState extends State<AddSubTaskDialog> {
               if (picked != null) setState(() => _subDueDate = picked);
             },
             icon: const Icon(Icons.calendar_today),
-            label: const Text("Select Due Date"),
+            label: Text(l.taskEditSelectDueDate),
           ),
           TextButton.icon(
             onPressed: () async {
@@ -74,14 +76,14 @@ class _AddSubTaskDialogState extends State<AddSubTaskDialog> {
               }
             },
             icon: const Icon(Icons.access_time),
-            label: const Text("Select Due Time"),
+            label: Text(l.taskEditSelectDueTime),
           ),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text("Cancel"),
+          child: Text(l.cancel),
         ),
         ElevatedButton(
           onPressed: () {
@@ -95,7 +97,7 @@ class _AddSubTaskDialogState extends State<AddSubTaskDialog> {
               Navigator.pop(context);
             }
           },
-          child: const Text("Add"),
+          child: Text(l.taskEditAdd),
         ),
       ],
     );

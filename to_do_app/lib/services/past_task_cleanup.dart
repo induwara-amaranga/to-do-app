@@ -1,4 +1,5 @@
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/services/notification_service.dart';
 import 'package:to_do_app/sync/repeat_series.dart';
@@ -12,17 +13,20 @@ import 'package:to_do_app/sync/repeat_series.dart';
 /// recently or in the future, are never removed. Completed and missed tasks
 /// count the same.
 class PastTaskCleanup {
-  /// Options offered in Settings: keep-latest limit -> label. 0 = never.
-  static const Map<int, String> options = {
-    0: 'Never remove',
-    500: 'Keep latest 500 tasks',
-    1000: 'Keep latest 1000 tasks',
-    2000: 'Keep latest 2000 tasks',
+  /// The keep-latest limits offered in Settings. 0 = never.
+  static const List<int> limits = [0, 500, 1000, 2000];
+
+  /// Options offered in Settings: keep-latest limit -> label, in the app's
+  /// current language ([AppStrings]). 0 = never.
+  static Map<int, String> get options => {
+    for (final n in limits) n: label(n),
   };
 
-  /// Label for [keepLatest], falling back to a generic one for odd values.
+  /// Label for [keepLatest] in the app's current language.
   static String label(int keepLatest) =>
-      options[keepLatest] ?? 'Keep latest $keepLatest tasks';
+      keepLatest == 0
+          ? AppStrings.current.screensCleanupNever
+          : AppStrings.current.screensCleanupKeepLatest(keepLatest);
 
   /// Due date and time as a comparable moment, or null if there is no
   /// usable due date.

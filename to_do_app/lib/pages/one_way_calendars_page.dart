@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:to_do_app/components/brand_logo.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:to_do_app/services/app_startup.dart';
 import 'package:to_do_app/services/google_sign.dart';
@@ -39,10 +40,10 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
 
   static const _providers = ['local', 'google', 'outlook'];
 
-  static String _providerLabel(String p) => switch (p) {
-    'google' => 'Google Calendar',
-    'outlook' => 'Outlook Calendar',
-    _ => 'Device calendar',
+  static String _providerLabel(AppLocalizations l, String p) => switch (p) {
+    'google' => l.syncProviderGoogleCalendar,
+    'outlook' => l.syncProviderOutlookCalendar,
+    _ => l.syncProviderDeviceCalendar,
   };
 
   static BrandIcon _brand(String p) => switch (p) {
@@ -63,14 +64,14 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
     switch (provider) {
       case 'local':
         if (!await LocalCalendarService.requestCalendarPermission()) {
-          _snack('Calendar permission is needed to use the device calendar.');
+          _snack(AppStrings.current.syncDeviceCalendarPermissionNeeded);
           return null;
         }
         final cals = await LocalCalendarService.getCalendars();
         return [
           for (final c in cals)
             if (c.id != null)
-              _CalendarChoice(c.id!, c.name ?? 'Calendar', writable: c.isReadOnly != true),
+              _CalendarChoice(c.id!, c.name ?? AppStrings.current.syncCalendarFallbackName, writable: c.isReadOnly != true),
         ];
       case 'google':
         await AppStartup.ready;
@@ -103,7 +104,7 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
             if (c['id'] is String)
               _CalendarChoice(
                 c['id'] as String,
-                (c['name'] as String?) ?? 'Calendar',
+                (c['name'] as String?) ?? AppStrings.current.syncCalendarFallbackName,
                 writable: c['canEdit'] != false,
               ),
         ];
@@ -127,7 +128,7 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
           onRetry: () => _add(provider),
         );
       } else {
-        _snack("Couldn't open ${_providerLabel(provider)}.");
+        _snack(AppStrings.current.syncCouldNotOpen(_providerLabel(AppStrings.current, provider)));
       }
     } finally {
       if (mounted) setState(() => _busyProvider = null);
@@ -138,7 +139,7 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
     final twoWay = db.syncToCalendars[provider]?.toString();
     final choices = calendars.where((c) => c.id != twoWay).toList();
     if (choices.isEmpty) {
-      _snack('No other calendars found in ${_providerLabel(provider)}.');
+      _snack(context.l10n.syncNoOtherCalendars(_providerLabel(context.l10n, provider)));
       return;
     }
 
@@ -150,7 +151,7 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
       ),
       builder: (_) => _AddSheet(
         provider: provider,
-        providerLabel: _providerLabel(provider),
+        providerLabel: _providerLabel(context.l10n, provider),
         calendars: choices,
         existing: db.oneWayCalendars,
       ),
@@ -174,28 +175,26 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
         await showSyncProblem(context, SyncProblem.classify(error, service),
             onRetry: () => _runNow(c));
       } else {
-        _snack("Couldn't reach ${c.name}. It will be retried on the next sync.");
+        _snack(context.l10n.syncCouldNotReachRetryLater(c.name));
       }
       return;
     }
     _snack(c.direction == OneWayDirection.up
-        ? '${c.name}: ${report.created} added, ${report.updated} updated'
-        : '${c.name}: ${report.hubCreated} tasks added, ${report.hubUpdated} updated');
+        ? context.l10n.syncOneWayUpResult(c.name, report.created, report.updated)
+        : context.l10n.syncOneWayDownResult(c.name, report.hubCreated, report.hubUpdated));
   }
 
   Future<void> _remove(OneWayCalendar c) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Stop using ${c.name}?'),
+        title: Text(ctx.l10n.syncOneWayStopTitle(c.name)),
         content: Text(c.direction == OneWayDirection.up
-            ? 'Tasks will no longer be copied to this calendar. Events already '
-                'there are kept.'
-            : 'Events from this calendar will no longer be copied into the app. '
-                'Tasks already copied are kept.'),
+            ? ctx.l10n.syncOneWayStopUpBody
+            : ctx.l10n.syncOneWayStopDownBody),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Stop')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ctx.l10n.syncStop)),
         ],
       ),
     );
@@ -216,13 +215,14 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final l = context.l10n;
     final up = db.oneWayCalendars.where((c) => c.direction == OneWayDirection.up).toList();
     final down = db.oneWayCalendars.where((c) => c.direction == OneWayDirection.down).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'One-way Calendars',
+          l.oneWayCalendars,
           style: TextStyle(
             fontFamily: 'Manrope',
             fontWeight: FontWeight.w800,
@@ -237,32 +237,27 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
           Text(
-            'Copy tasks in one direction only. This is separate from Calendar Sync '
-            'and works with any of your calendars except the ToDoList calendar.',
+            l.syncOneWayIntro,
             style: TextStyle(color: colors.muted, fontSize: 14, height: 1.5),
           ),
           const SizedBox(height: 24),
           _Section(
             icon: Icons.upload_rounded,
-            title: 'App → calendar',
-            subtitle: 'Every task is copied to the calendar. Changes made in the '
-                'calendar are overwritten and never come back to the app. Your own '
-                'events in that calendar are left alone.',
+            title: l.syncOneWayUpTitle,
+            subtitle: l.syncOneWayUpSubtitle,
             entries: up,
             onRemove: _remove,
           ),
           const SizedBox(height: 20),
           _Section(
             icon: Icons.download_rounded,
-            title: 'Calendar → app',
-            subtitle: 'Every event becomes a task, and changes made in the calendar '
-                'update it. The app never writes to the calendar. They are not '
-                'copied to other calendars of the same provider, which already show them.',
+            title: l.syncOneWayDownTitle,
+            subtitle: l.syncOneWayDownSubtitle,
             entries: down,
             onRemove: _remove,
           ),
           const SizedBox(height: 28),
-          Text('Add a calendar', style: Theme.of(context).textTheme.titleMedium),
+          Text(l.syncAddCalendar, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 10),
           for (final p in _providers)
             Padding(
@@ -273,7 +268,7 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
                 child: ListTile(
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   leading: BrandLogo(_brand(p), size: 36),
-                  title: Text(_providerLabel(p)),
+                  title: Text(_providerLabel(l, p)),
                   trailing: _busyProvider == p
                       ? const SizedBox(
                           width: 22,
@@ -325,16 +320,16 @@ class _Section extends StatelessWidget {
         if (entries.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text('None yet', style: TextStyle(color: colors.muted, fontStyle: FontStyle.italic)),
+            child: Text(context.l10n.syncNoneYet, style: TextStyle(color: colors.muted, fontStyle: FontStyle.italic)),
           ),
         for (final c in entries)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: BrandLogo(_OneWayCalendarsPageState._brand(c.remote), size: 32),
             title: Text(c.name),
-            subtitle: Text(_OneWayCalendarsPageState._providerLabel(c.remote)),
+            subtitle: Text(_OneWayCalendarsPageState._providerLabel(context.l10n, c.remote)),
             trailing: IconButton(
-              tooltip: 'Stop',
+              tooltip: context.l10n.syncStop,
               icon: const Icon(Icons.close),
               onPressed: () => onRemove(c),
             ),
@@ -392,16 +387,16 @@ class _AddSheetState extends State<_AddSheet> {
             Text(widget.providerLabel, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 12),
             SegmentedButton<OneWayDirection>(
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: OneWayDirection.down,
-                  icon: Icon(Icons.download_rounded),
-                  label: Text('Calendar → app'),
+                  icon: const Icon(Icons.download_rounded),
+                  label: Text(context.l10n.syncOneWayDownTitle),
                 ),
                 ButtonSegment(
                   value: OneWayDirection.up,
-                  icon: Icon(Icons.upload_rounded),
-                  label: Text('App → calendar'),
+                  icon: const Icon(Icons.upload_rounded),
+                  label: Text(context.l10n.syncOneWayUpTitle),
                 ),
               ],
               selected: {_direction},
@@ -410,8 +405,8 @@ class _AddSheetState extends State<_AddSheet> {
             const SizedBox(height: 8),
             Text(
               _direction == OneWayDirection.down
-                  ? 'Events in the calendar you pick become tasks in the app.'
-                  : 'All your tasks are copied into the calendar you pick.',
+                  ? context.l10n.syncOneWayDownHint
+                  : context.l10n.syncOneWayUpHint,
               style: TextStyle(color: colors.muted, fontSize: 13),
             ),
             const SizedBox(height: 8),
@@ -428,15 +423,15 @@ class _AddSheetState extends State<_AddSheet> {
                       subtitle: switch (_existingFor(c)) {
                         null => null,
                         final o => Text(o.direction == OneWayDirection.up
-                            ? 'Now: app → calendar (will be replaced)'
-                            : 'Now: calendar → app (will be replaced)'),
+                            ? context.l10n.syncOneWayNowUp
+                            : context.l10n.syncOneWayNowDown),
                       },
                       onChanged: (v) => setState(() => _calendar = v),
                     ),
                   if (usable.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(8),
-                      child: Text('No calendars you can write to.',
+                      child: Text(context.l10n.syncNoWritableCalendars,
                           style: TextStyle(color: colors.muted)),
                     ),
                 ],
@@ -446,7 +441,7 @@ class _AddSheetState extends State<_AddSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(context.l10n.cancel)),
                 const SizedBox(width: 8),
                 FilledButton(
                   onPressed: _calendar == null
@@ -460,7 +455,7 @@ class _AddSheetState extends State<_AddSheet> {
                               direction: _direction,
                             ),
                           ),
-                  child: const Text('Add'),
+                  child: Text(context.l10n.syncAdd),
                 ),
               ],
             ),

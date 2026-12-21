@@ -5,7 +5,7 @@
     "account_mode": "SINGLE",
     "client_id" : "1046c7a4-3a52-4845-b477-81163b44f47e",
     "authorization_user_agent" : "DEFAULT",
-    "redirect_uri" : "msauth://com.example.to_do_app/Oust7aZi9rTbGkNnTUHkeg3V6WQ%3D",
+    "redirect_uri" : "msauth://com.southsft.todapp/Oust7aZi9rTbGkNnTUHkeg3V6WQ%3D",
     "authorities" : [
       {
         "type": "AAD",

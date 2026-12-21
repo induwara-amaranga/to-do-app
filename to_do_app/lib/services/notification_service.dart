@@ -6,7 +6,10 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/task.dart';
+import 'package:to_do_app/services/background_sync.dart';
+import 'package:to_do_app/services/widget_service.dart';
 import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 
@@ -44,7 +47,7 @@ class ReminderPayload {
       taskId: '${at(0) ?? ''}',
       priority: '${at(1) ?? 'Medium'}',
       due: '${at(2) ?? ''}',
-      title: '${at(3) ?? 'Task Reminder'}',
+      title: '${at(3) ?? AppStrings.current.screensNotifTaskReminder}',
       body: '${at(4) ?? ''}',
       ids: ids is List ? ids.whereType<int>().toList() : const [],
     );
@@ -69,7 +72,7 @@ class ReminderPayload {
           taskId: '${m['taskId'] ?? ''}',
           priority: '${m['priority'] ?? 'Medium'}',
           due: '${m['due'] ?? ''}',
-          title: '${m['title'] ?? 'Task Reminder'}',
+          title: '${m['title'] ?? AppStrings.current.screensNotifTaskReminder}',
           body: '${m['body'] ?? ''}',
           ids: (m['ids'] as List? ?? const []).whereType<int>().toList(),
         );
@@ -82,21 +85,23 @@ class ReminderPayload {
     if (!text.startsWith('[') || !text.endsWith(']')) return null;
     final inner = text.substring(1, text.length - 1);
     final listStart = inner.lastIndexOf('[');
-    final head = (listStart >= 0 ? inner.substring(0, listStart) : inner)
-        .split(',')
-        .map((e) => e.trim())
-        .toList();
+    final head =
+        (listStart >= 0 ? inner.substring(0, listStart) : inner)
+            .split(',')
+            .map((e) => e.trim())
+            .toList();
     if (head.isNotEmpty && head.last.isEmpty) head.removeLast();
     if (head.length < 4) return null;
-    final ids = listStart >= 0
-        ? inner
-            .substring(listStart + 1)
-            .replaceAll(']', '')
-            .split(',')
-            .map((e) => int.tryParse(e.trim()))
-            .whereType<int>()
-            .toList()
-        : <int>[];
+    final ids =
+        listStart >= 0
+            ? inner
+                .substring(listStart + 1)
+                .replaceAll(']', '')
+                .split(',')
+                .map((e) => int.tryParse(e.trim()))
+                .whereType<int>()
+                .toList()
+            : <int>[];
     return ReminderPayload(
       taskId: head[0],
       priority: head[1],
@@ -121,23 +126,27 @@ class NotificationService {
   static const actionSnooze = 'snooze_10';
   static const actionTomorrow = 'snooze_tomorrow';
 
-  /// Android shows at most three buttons on a notification.
-  static const List<AndroidNotificationAction> _actions = [
+  /// Android shows at most three buttons on a notification. Labels are in
+  /// the app language when the reminder is scheduled ([AppStrings]); a
+  /// reminder scheduled from the background isolate (Snooze, Tomorrow) may
+  /// get English ones, as that isolate does not know the chosen language.
+  static List<AndroidNotificationAction> get _actions => [
+    // Done works without opening the app ([handleResponse]).
     AndroidNotificationAction(
       actionDone,
-      '✅ Done',
-      showsUserInterface: true,
+      '✅ ${AppStrings.current.screensNotifActionDone}',
+      showsUserInterface: false,
       cancelNotification: true,
     ),
     AndroidNotificationAction(
       actionSnooze,
-      '⏰ Snooze 10 min',
+      '⏰ ${AppStrings.current.screensNotifActionSnooze}',
       showsUserInterface: false,
       cancelNotification: true,
     ),
     AndroidNotificationAction(
       actionTomorrow,
-      '📅 Tomorrow',
+      '📅 ${AppStrings.current.tomorrow}',
       showsUserInterface: false,
       cancelNotification: true,
     ),
@@ -180,6 +189,7 @@ class NotificationService {
       onDidReceiveNotificationResponse: onNotificationResponse,
       onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
+    _initialized = true;
 
     // Done tapped while the app was closed: the tap launched the app.
     try {
@@ -210,26 +220,34 @@ class NotificationService {
   /// feature is enabled, rather than at app start. Shows a rationale dialog
   /// before the system prompt, or points to app Settings if the permission
   /// was permanently denied. Returns true if notifications may be scheduled.
+  ///
+  /// [onDeclined] runs when the user says no: "Not Now", Deny in the system
+  /// prompt, or the permission was already blocked.
   static Future<bool> ensureNotificationPermission(
     BuildContext context, {
-    String rationale =
-        'To remind you on time, the app needs permission to send notifications.',
+    String? rationale,
+    VoidCallback? onDeclined,
   }) async {
     if (await isNotificationPermissionGranted()) return true;
+    if (!context.mounted) return false;
+    final l = context.l10n;
+    final rationaleText = rationale ?? l.screensNotifRationale;
 
     void showDeniedSnackBar() {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
-            'Notification permission denied. Enable it in Settings.',
+          content: Text(l.screensNotifDenied),
+          action: SnackBarAction(
+            label: l.settings,
+            onPressed: openAppSettings,
           ),
-          action: SnackBarAction(label: 'Settings', onPressed: openAppSettings),
         ),
       );
     }
 
     if ((await Permission.notification.status).isPermanentlyDenied) {
+      onDeclined?.call();
       showDeniedSnackBar();
       return false;
     }
@@ -242,26 +260,32 @@ class NotificationService {
           barrierDismissible: false,
           builder:
               (dialogContext) => AlertDialog(
-                title: const Text('Enable Notifications?'),
-                content: Text(rationale),
+                title: Text(l.screensNotifEnableTitle),
+                content: Text(rationaleText),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(dialogContext, false),
-                    child: const Text('Not Now'),
+                    child: Text(l.screensNotifNotNow),
                   ),
                   ElevatedButton(
                     onPressed: () => Navigator.pop(dialogContext, true),
-                    child: const Text('Continue'),
+                    child: Text(l.screensNotifContinue),
                   ),
                 ],
               ),
         ) ??
         false;
 
-    if (!userAccepted) return false;
+    if (!userAccepted) {
+      onDeclined?.call();
+      return false;
+    }
 
     final bool granted = await requestNotificationPermission();
-    if (!granted) showDeniedSnackBar();
+    if (!granted) {
+      onDeclined?.call();
+      showDeniedSnackBar();
+    }
     return granted;
   }
 
@@ -329,8 +353,8 @@ class NotificationService {
         return NotificationDetails(
           android: AndroidNotificationDetails(
             channelId('high_task_channel_id'),
-            'High Priority Task Notifications',
-            channelDescription: 'Notifications for high priority to-do tasks',
+            AppStrings.current.screensNotifChannelHigh,
+            channelDescription: AppStrings.current.screensNotifChannelHighDesc,
             importance: Importance.max,
             priority: Priority.high,
             playSound: true,
@@ -348,8 +372,9 @@ class NotificationService {
         return NotificationDetails(
           android: AndroidNotificationDetails(
             channelId('medium_task_channel_id'),
-            'Medium Priority Task Notifications',
-            channelDescription: 'Notifications for medium priority to-do tasks',
+            AppStrings.current.screensNotifChannelMedium,
+            channelDescription:
+                AppStrings.current.screensNotifChannelMediumDesc,
             importance: Importance.max,
             priority: Priority.high,
             playSound: true,
@@ -364,8 +389,8 @@ class NotificationService {
         return NotificationDetails(
           android: AndroidNotificationDetails(
             'low_task_channel_id',
-            'Low Priority Task Notifications',
-            channelDescription: 'Notifications for low priority to-do tasks',
+            AppStrings.current.screensNotifChannelLow,
+            channelDescription: AppStrings.current.screensNotifChannelLowDesc,
             importance: Importance.max,
             priority: Priority.high,
             playSound: false,
@@ -378,8 +403,8 @@ class NotificationService {
     return NotificationDetails(
       android: AndroidNotificationDetails(
         channelId('task_channel_id'),
-        'Task Notifications',
-        channelDescription: 'Notifications for to-do tasks',
+        AppStrings.current.screensNotifChannelDefault,
+        channelDescription: AppStrings.current.screensNotifChannelDefaultDesc,
         importance: Importance.max,
         priority: Priority.high,
         playSound: true,
@@ -389,6 +414,78 @@ class NotificationService {
       ),
       iOS: DarwinNotificationDetails(),
     );
+  }
+
+  /// Exact timing when Android allows it. Since Android 14, apps do not get
+  /// the exact-alarm permission by default, and an exact schedule without it
+  /// failed silently, so no reminder was set at all. Without it, reminders
+  /// are inexact: Android may deliver them a few minutes late.
+  static Future<AndroidScheduleMode> scheduleMode() async {
+    try {
+      final android = _notifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (await android?.canScheduleExactNotifications() == false) {
+        return AndroidScheduleMode.inexactAllowWhileIdle;
+      }
+    } catch (_) {}
+    return AndroidScheduleMode.exactAllowWhileIdle;
+  }
+
+  /// Whether reminders can be exact (see [scheduleMode]).
+  static Future<bool> canScheduleExact() async =>
+      await scheduleMode() == AndroidScheduleMode.exactAllowWhileIdle;
+
+  /// Opens Android's "Alarms & reminders" setting for the app.
+  static Future<void> requestExactAlarms() async {
+    try {
+      await _notifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestExactAlarmsPermission();
+    } catch (_) {}
+  }
+
+  static bool _initialized = false;
+
+  /// Initialises the plugin in an isolate that did not run [init] (a widget
+  /// or background run) before it shows anything.
+  static Future<void> ensureInitialized() async {
+    if (_initialized) return;
+    await _notifications.initialize(
+      const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      ),
+      onDidReceiveNotificationResponse: onNotificationResponse,
+      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
+    );
+    _initialized = true;
+  }
+
+  /// A plain message (no buttons), e.g. "Added "Renew passport"" after AI
+  /// add ran in the background. Tapping it opens the app. Never throws.
+  static Future<void> showMessage({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    try {
+      await ensureInitialized();
+      await _notifications.show(
+        id,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            'app_messages',
+            AppStrings.current.notifChannelMessages,
+            channelDescription: AppStrings.current.notifChannelMessagesDesc,
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+            styleInformation: BigTextStyleInformation(body),
+          ),
+        ),
+      );
+    } catch (_) {}
   }
 
   static Future<void> showNotification({
@@ -490,7 +587,7 @@ class NotificationService {
         ),
         payload: ReminderPayload.fromList(payload).encode(),
 
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: await scheduleMode(),
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.wallClockTime,
 
@@ -548,15 +645,17 @@ class NotificationService {
 
   // }
 
-  /// Buttons tapped while the app is closed or in the background (Snooze,
-  /// Tomorrow). Runs in a background isolate: only the notification plugin
-  /// is used here, never the database.
+  /// Buttons that do not open the app (Done, Snooze, Tomorrow). Runs in a
+  /// background isolate. Snooze and Tomorrow only use the notification
+  /// plugin; Done queues the tick like a widget tick and has it applied at
+  /// once ([BackgroundSync.runWidgetQueue]: by the app if it is running,
+  /// otherwise by a short background run that opens the database).
   @pragma('vm:entry-point')
   static Future<void> notificationTapBackground(
     NotificationResponse response,
   ) async {
     WidgetsFlutterBinding.ensureInitialized();
-    await handleResponse(response);
+    await handleResponse(response, background: true);
   }
 
   @pragma('vm:entry-point')
@@ -564,7 +663,10 @@ class NotificationService {
     handleResponse(response);
   }
 
-  static Future<void> handleResponse(NotificationResponse response) async {
+  static Future<void> handleResponse(
+    NotificationResponse response, {
+    bool background = false,
+  }) async {
     try {
       if (response.payload == dailyPlanPayload) {
         final open = onOpenDailyPlan;
@@ -590,6 +692,13 @@ class NotificationService {
           for (final id in [...p.ids, ReminderPayload.snoozeIdFor(p.taskId)]) {
             await cancelNotification(id);
           }
+          if (background) {
+            await WidgetService.enqueueDone(p.taskId, p.due);
+            await BackgroundSync.runWidgetQueue();
+            return;
+          }
+          // Done of a reminder scheduled before Done worked in the
+          // background: it opened the app.
           final handler = onMarkDone;
           if (handler != null) {
             handler(p.taskId);
@@ -610,7 +719,14 @@ class NotificationService {
     final at = DateTime.now().toUtc().add(by);
     final id = ReminderPayload.snoozeIdFor(p.taskId);
     await sheduledTimeNotification(
-      payload: [p.taskId, p.priority, p.due, p.title, p.body, [id]],
+      payload: [
+        p.taskId,
+        p.priority,
+        p.due,
+        p.title,
+        p.body,
+        [id],
+      ],
       id: id,
       title: p.title,
       body: p.body,
@@ -685,8 +801,8 @@ class NotificationService {
       id: _morningPlanId,
       hour: 7,
       minute: 30,
-      title: "Good morning! ☀️",
-      body: "Here's your plan for today. Tap to review your tasks.",
+      title: "${AppStrings.current.screensNotifMorningTitle} ☀️",
+      body: AppStrings.current.screensNotifMorningBody,
       payload: dailyPlanPayload,
     );
     await _scheduleOrCancelDaily(
@@ -695,8 +811,8 @@ class NotificationService {
       id: _eveningReviewId,
       hour: 21,
       minute: 0,
-      title: "Evening Review 🌙",
-      body: "How did today go? Tap to review what you completed.",
+      title: "${AppStrings.current.screensNotifEveningTitle} 🌙",
+      body: AppStrings.current.screensNotifEveningBody,
     );
     await _scheduleOrCancelDaily(
       db: db,
@@ -704,8 +820,8 @@ class NotificationService {
       id: _taskOverviewId,
       hour: 12,
       minute: 0,
-      title: "Daily Task Overview 📋",
-      body: "Here's a look at your tasks for today.",
+      title: "${AppStrings.current.screensNotifOverviewTitle} 📋",
+      body: AppStrings.current.screensNotifOverviewBody,
     );
   }
 
@@ -748,7 +864,7 @@ class NotificationService {
           showOnLockScreen: db.settings.lockScreenReminder,
           notifRingtoneUri: db.settings.notifRingtone,
         ),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: await scheduleMode(),
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.wallClockTime,
         matchDateTimeComponents: DateTimeComponents.time, // repeats daily
@@ -770,15 +886,17 @@ class NotificationService {
     }
 
     // --- Permission check ---
-    // Only asks the first time the user sets a reminder; exits without
-    // scheduling if they decline.
-    if (!context.mounted) return;
-    if (!await ensureNotificationPermission(
-      context,
-      rationale:
-          'To remind you about this task on time, the app needs permission to send notifications.',
-    )) {
-      return;
+    // Asks when a task first needs a reminder. After a "Not Now" it stops
+    // asking on every add or edit; Settings can still turn notifications on.
+    if (!await isNotificationPermissionGranted()) {
+      if (db.notificationPromptDeclined || !context.mounted) return;
+      if (!await ensureNotificationPermission(
+        context,
+        rationale: context.l10n.screensNotifRationaleTask,
+        onDeclined: () => db.notificationPromptDeclined = true,
+      )) {
+        return;
+      }
     }
     await scheduleRemindersFor(id, taskDetails, db, index);
   }
@@ -816,7 +934,10 @@ class NotificationService {
 
   /// Cancels every reminder of [task], including a snoozed one.
   static Future<void> cancelTaskReminders(Task task) async {
-    for (final id in [...task.notificationIds, ReminderPayload.snoozeIdFor(task.id)]) {
+    for (final id in [
+      ...task.notificationIds,
+      ReminderPayload.snoozeIdFor(task.id),
+    ]) {
       await cancelNotification(id);
     }
     task.notificationIds = [];
@@ -858,7 +979,7 @@ class NotificationService {
           repeatType: taskDetails["repeatType"],
           priority: taskDetails['taskPriority'],
           id: reminderId,
-          title: "Task Reminder",
+          title: AppStrings.current.screensNotifTaskReminder,
           body: taskDetails['taskName'],
           year: reminderDateTime.year,
           month: reminderDateTime.month,
@@ -869,7 +990,7 @@ class NotificationService {
             id,
             taskDetails['taskPriority'],
             DateTimeUtilsHelper.combineDateAndTime(dueDate, dueTime),
-            "Task Reminder",
+            AppStrings.current.screensNotifTaskReminder,
             taskDetails['taskName'],
             [reminderId],
           ],
@@ -934,7 +1055,7 @@ class NotificationService {
             repeatType: taskDetails["repeatType"],
             priority: taskDetails['taskPriority'],
             id: reminderIds[i],
-            title: "Task Reminder",
+            title: AppStrings.current.screensNotifTaskReminder,
             body: taskDetails['taskName'],
             year: reminderTime.year,
             month: reminderTime.month,
@@ -945,7 +1066,7 @@ class NotificationService {
               id,
               taskDetails['taskPriority'],
               DateTimeUtilsHelper.combineDateAndTime(dueDate, dueTime),
-              "Task Reminder",
+              AppStrings.current.screensNotifTaskReminder,
               taskDetails['taskName'],
               reminderIds,
             ],

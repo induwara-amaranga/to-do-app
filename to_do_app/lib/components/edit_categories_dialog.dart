@@ -1,4 +1,7 @@
+import 'package:to_do_app/themes/app_colors.dart';
 import 'package:flutter/material.dart';
+import 'package:to_do_app/components/create_task_sheet.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 
 class EditCategoriesDialog extends StatefulWidget {
   final void Function(List<String>, List<String>, Map<String, String>)
@@ -43,6 +46,7 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return AlertDialog(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24), // <-- radius here
@@ -51,8 +55,8 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
         children: [
           SizedBox(height: 40),
           Text(
-            'Manage Categories',
-            style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            l.manageCategories,
+            style: TextStyle(color: context.appColors.accent),
           ),
         ],
       ),
@@ -67,15 +71,16 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
                 Expanded(
                   child: TextField(
                     controller: newCategoryController,
-                    decoration: const InputDecoration(
-                      hintText: 'New category name',
+                    decoration: InputDecoration(
+                      hintText: l.taskEditNewCategoryName,
                     ),
                   ),
                 ),
                 IconButton(
+                  tooltip: l.taskEditAddCategory,
                   icon: Icon(
                     Icons.add,
-                    color: Theme.of(context).colorScheme.primary,
+                    color: context.appColors.accent,
                   ),
                   onPressed: () {
                     if (newCategoryController.text.trim().isEmpty) return;
@@ -122,11 +127,11 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
                     child: Container(
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey, width: 1.5),
+                        border: Border.all(color: context.appColors.muted, width: 1.5),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: ListTile(
-                        title: Text(category),
+                        title: Text(taskSheetCategoryLabel(l, category)),
 
                         //subtitle: Text("$category tasks"),
                         trailing: Row(
@@ -141,8 +146,8 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
                               ),
                               tooltip:
                                   hidingCategories.contains(category)
-                                      ? 'Unhide category'
-                                      : 'Hide category',
+                                      ? l.taskEditUnhideCategory
+                                      : l.taskEditHideCategory,
                               onPressed: () {
                                 setState(() {
                                   if (hidingCategories.contains(category)) {
@@ -166,18 +171,18 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
                                     context: context,
                                     builder:
                                         (context) => AlertDialog(
-                                          title: const Text('Edit Category'),
+                                          title: Text(l.taskEditEditCategory),
                                           content: TextField(
                                             controller: editController,
-                                            decoration: const InputDecoration(
-                                              hintText: 'Category name',
+                                            decoration: InputDecoration(
+                                              hintText: l.taskEditCategoryName,
                                             ),
                                           ),
                                           actions: [
                                             TextButton(
                                               onPressed:
                                                   () => Navigator.pop(context),
-                                              child: const Text('Cancel'),
+                                              child: Text(l.cancel),
                                             ),
                                             TextButton(
                                               onPressed: () {
@@ -195,7 +200,7 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
                                                 }
                                                 Navigator.pop(context);
                                               },
-                                              child: const Text('Save'),
+                                              child: Text(l.save),
                                             ),
                                           ],
                                         ),
@@ -224,17 +229,19 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
                                   category,
                                 );
                                 return [
-                                  const PopupMenuItem(
+                                  PopupMenuItem(
                                     value: 'Edit',
-                                    child: Text('Edit'),
+                                    child: Text(l.edit),
                                   ),
                                   PopupMenuItem(
                                     value: isHidden ? 'Unhide' : 'Hide',
-                                    child: Text(isHidden ? 'Unhide' : 'Hide'),
+                                    child: Text(
+                                      isHidden ? l.taskEditUnhide : l.hide,
+                                    ),
                                   ),
-                                  const PopupMenuItem(
+                                  PopupMenuItem(
                                     value: 'Delete',
-                                    child: Text('Delete'),
+                                    child: Text(l.taskEditDelete),
                                   ),
                                 ];
                               },
@@ -261,7 +268,7 @@ class _EditCategoriesDialogState extends State<EditCategoriesDialog>
 
             Navigator.pop(context);
           },
-          child: const Text('Close'),
+          child: Text(l.taskEditClose),
         ),
       ],
     );

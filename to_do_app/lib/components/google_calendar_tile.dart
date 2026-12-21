@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/pages/google_calendar_sync_page.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:to_do_app/services/app_startup.dart';
@@ -81,7 +82,9 @@ class _GoogleCalendarTileState extends State<GoogleCalendarTile> {
               (_) => GoogleCalendarSyncPage(
                 calendars: calendars.items ?? [],
                 db: widget.db,
-                accountName: GoogleAuthService.currentUser?.email ?? "Unknown",
+                accountName:
+                    GoogleAuthService.currentUser?.email ??
+                    context.l10n.syncUnknownAccount,
                 calendarAPI: calendarAPI,
               ),
         ),
@@ -89,8 +92,8 @@ class _GoogleCalendarTileState extends State<GoogleCalendarTile> {
       if (mounted) setState(() {});
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("No Google calendars found on this account."),
+        SnackBar(
+          content: Text(context.l10n.syncNoGoogleCalendars),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -116,17 +119,18 @@ class _GoogleCalendarTileState extends State<GoogleCalendarTile> {
     final String? connectedEmail = auth.email.isNotEmpty ? auth.email : null;
 
     return SyncProviderCard(
-      name: "Google Calendar",
+      name: context.l10n.syncProviderGoogleCalendar,
       brandIcon: BrandIcon.googleCalendar,
       brandColor: _brandColor,
       connected: isSyncActive,
       loading: _isLoading,
       status:
           isSyncActive && connectedEmail != null
-              ? "Connected as $connectedEmail"
-              : (isSyncActive ? "Connected" : "Not connected"),
-      description:
-          "Push tasks to Google Calendar as events. Changes sync automatically.",
+              ? context.l10n.syncConnectedAs(connectedEmail)
+              : (isSyncActive
+                  ? context.l10n.syncConnected
+                  : context.l10n.syncNotConnected),
+      description: context.l10n.syncGoogleCardDescription,
       onToggle: (value) async {
         if (value) {
           await _fetchAndNavigate();

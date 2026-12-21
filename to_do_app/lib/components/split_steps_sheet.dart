@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/services/ai_task_service.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
@@ -62,6 +63,7 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final l = context.l10n;
     final steps = _steps;
     Widget body;
     if (_error != null) {
@@ -73,13 +75,17 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
             const SizedBox(height: 8),
             Text(
               _error is AiNotSetUpException
-                  ? "AI isn't set up in this build yet."
+                  ? l.taskEditAiNotSetUp
                   : _error is AiDisabledException
-                  ? 'AI is turned off for now. Try again later.'
-                  : "Couldn't get suggestions. Check your connection.",
+                  ? l.taskEditAiTurnedOff
+                  : _error is AiAppCheckException
+                  ? l.aiAppCheckFailed
+                  : _error is AiTimeoutException
+                  ? l.aiTimedOut
+                  : l.taskEditAiSuggestionsFailed,
             ),
             const SizedBox(height: 8),
-            OutlinedButton(onPressed: _fetch, child: const Text('Try again')),
+            OutlinedButton(onPressed: _fetch, child: Text(l.taskEditTryAgain)),
           ],
         ),
       );
@@ -90,7 +96,7 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
           children: [
             CircularProgressIndicator(color: colors.accent),
             const SizedBox(height: 12),
-            Text('Thinking of steps…', style: TextStyle(color: colors.muted)),
+            Text(l.taskEditThinkingOfSteps, style: TextStyle(color: colors.muted)),
           ],
         ),
       );
@@ -99,9 +105,9 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Column(
           children: [
-            const Text('No new steps were suggested.'),
+            Text(l.taskEditNoNewSteps),
             const SizedBox(height: 8),
-            OutlinedButton(onPressed: _fetch, child: const Text('Try again')),
+            OutlinedButton(onPressed: _fetch, child: Text(l.taskEditTryAgain)),
           ],
         ),
       );
@@ -136,10 +142,10 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
                 children: [
                   Icon(Icons.auto_awesome, color: colors.accent),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Split into steps',
-                      style: TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800, fontSize: 18),
+                      l.splitIntoSteps,
+                      style: const TextStyle(fontFamily: 'Manrope', fontWeight: FontWeight.w800, fontSize: 18),
                     ),
                   ),
                 ],
@@ -147,7 +153,7 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
               Padding(
                 padding: const EdgeInsets.only(top: 2, bottom: 8),
                 child: Text(
-                  'Suggested for "${widget.taskName}". Untick the ones you don\'t want.',
+                  l.taskEditStepsSuggestedFor(widget.taskName),
                   style: TextStyle(color: colors.muted, fontSize: 13),
                 ),
               ),
@@ -162,7 +168,7 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
                             for (var i = 0; i < steps.length; i++)
                               if (_kept.contains(i)) steps[i],
                           ]),
-                  child: Text(_kept.length == 1 ? 'Add 1 step' : 'Add ${_kept.length} steps'),
+                  child: Text(l.taskEditAddSteps(_kept.length)),
                 ),
               ],
             ],

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The AI add widget: one button that adds the copied text as a task,
+     read by AI. The label hides when the widget is 1 cell wide
+     (QuickAddWidgetProvider). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/quick_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_light"
+    android:contentDescription="@string/widget_ai_add"
+    android:gravity="center"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <ImageView
+        android:id="@+id/quick_icon"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/widget_add_bg_light"
+        android:importantForAccessibility="no"
+        android:padding="8dp"
+        android:src="@drawable/ic_widget_ai" />
+
+    <TextView
+        android:id="@+id/quick_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:maxLines="1"
+        android:text="@string/widget_ai_add"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+</LinearLayout>

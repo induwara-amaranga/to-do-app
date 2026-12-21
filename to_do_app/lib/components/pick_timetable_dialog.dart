@@ -1,6 +1,8 @@
+import 'package:to_do_app/themes/app_colors.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:to_do_app/components/picked_file_tile.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/services/file_storage_service.dart';
 //import 'package:pdf_render/pdf_render.dart';
 
@@ -74,20 +76,22 @@ class _PickTimetableDialogState extends State<PickTimetableDialog> {
             SizedBox(height: 20),
             Center(
               child: Text(
-                "Select Timetable Files",
+                context.l10n.screensFilesSelectTitle,
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
             ),
             SizedBox(height: 20),
             Text(
-              "Supported file types : ${FileStorageService.allowedExtensions.join(" , ")} ",
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+              context.l10n.screensFilesSupportedTypes(
+                FileStorageService.allowedExtensions.join(" , "),
+              ),
+              style: TextStyle(fontSize: 14, color: context.appColors.muted),
             ),
             SizedBox(height: 12),
 
             ElevatedButton.icon(
               icon: Icon(Icons.add),
-              label: Text("Add Files"),
+              label: Text(context.l10n.screensFilesAdd),
               style: ElevatedButton.styleFrom(
                 minimumSize: Size(double.infinity, 45),
               ),
@@ -104,7 +108,7 @@ class _PickTimetableDialogState extends State<PickTimetableDialog> {
             if (files.isNotEmpty)
               Container(
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey),
+                  border: Border.all(color: context.appColors.outline),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 height: 250,
@@ -123,14 +127,14 @@ class _PickTimetableDialogState extends State<PickTimetableDialog> {
               ),
             SizedBox(height: 12),
 
-            Row(children: [Text("${files.length} file(s) selected")]),
+            Row(children: [Text(context.l10n.screensFilesSelected(files.length))]),
 
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: Text("Cancel"),
+                  child: Text(context.l10n.cancel),
                 ),
                 SizedBox(width: 8),
                 ElevatedButton(
@@ -140,7 +144,7 @@ class _PickTimetableDialogState extends State<PickTimetableDialog> {
                     //widget.pickedFiles?.clear();
                     Navigator.pop(context, files);
                   },
-                  child: Text("Done"),
+                  child: Text(context.l10n.screensFilesDone),
                 ),
               ],
             ),

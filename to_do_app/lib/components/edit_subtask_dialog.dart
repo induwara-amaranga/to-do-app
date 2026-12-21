@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:to_do_app/l10n/l10n.dart';
+import 'package:to_do_app/sync/recurrence.dart';
 
 class EditSubTaskDialog extends StatefulWidget {
   final Map<String, dynamic> subtask;
@@ -33,14 +36,15 @@ class _EditSubTaskDialogState extends State<EditSubTaskDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return AlertDialog(
-      title: const Text("Edit Subtask"),
+      title: Text(l.taskEditEditSubtask),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _nameController,
-            decoration: const InputDecoration(labelText: "Subtask Name"),
+            decoration: InputDecoration(labelText: l.taskEditSubtaskName),
           ),
           const SizedBox(height: 10),
           TextButton.icon(
@@ -56,8 +60,14 @@ class _EditSubTaskDialogState extends State<EditSubTaskDialog> {
             icon: const Icon(Icons.calendar_today),
             label: Text(
               _subDueDate != null
-                  ? "Due Date: ${_subDueDate!.toLocal().toString().split(' ')[0]}"
-                  : "Select Due Date",
+                  ? l.taskEditDueDateValue(
+                    localizedDate(
+                      _subDueDate!.toLocal(),
+                      'yyyy-MM-dd',
+                      DateFormat.yMMMd,
+                    ),
+                  )
+                  : l.taskEditSelectDueDate,
             ),
           ),
           TextButton.icon(
@@ -85,8 +95,10 @@ class _EditSubTaskDialogState extends State<EditSubTaskDialog> {
             icon: const Icon(Icons.access_time),
             label: Text(
               _subDueTime != null
-                  ? "Due Time: ${TimeOfDay.fromDateTime(_subDueTime!).format(context)}"
-                  : "Select Due Time",
+                  ? l.taskEditDueTimeValue(
+                    TimeOfDay.fromDateTime(_subDueTime!).format(context),
+                  )
+                  : l.taskEditSelectDueTime,
             ),
           ),
         ],
@@ -94,7 +106,7 @@ class _EditSubTaskDialogState extends State<EditSubTaskDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text("Cancel"),
+          child: Text(l.cancel),
         ),
         ElevatedButton(
           onPressed: () {
@@ -108,7 +120,7 @@ class _EditSubTaskDialogState extends State<EditSubTaskDialog> {
               Navigator.pop(context);
             }
           },
-          child: const Text("Save Changes"),
+          child: Text(l.saveChanges),
         ),
       ],
     );

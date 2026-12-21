@@ -89,7 +89,9 @@ class AppColors extends ThemeExtension<AppColors> {
     accentSoft: Color(0xFF3A3220),
     trackOff: Color(0xFF5A5A5A),
     muted: Color(0xFFA8A8A8),
-    outline: Color(0xFF333333),
+    // Borders of chips, fields and cards: #333333 almost vanished on the
+    // #141414 background.
+    outline: Color(0xFF4A4A4A),
     priorityHigh: Color(0xFFEF5350),
     priorityMedium: Color(0xFFFFC107),
     priorityLow: Color(0xFF66BB6A),

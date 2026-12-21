@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart';
 ///
 /// Remote Config parameters (Firebase console › Remote Config):
 ///   ai_enabled  boolean  false turns AI off ("AI is turned off for now")
-///   ai_model    string   Gemini model name, e.g. gemini-3.5-flash
+///   ai_model    string   Gemini model name, e.g. gemini-4-hydrogen
 ///   ai_prompt   string   prompt template with {goal}, {timeframe} and {now};
 ///                        empty, or missing {goal}, uses the built-in prompt
 class AiSettings {
@@ -29,7 +29,7 @@ class AiSettings {
   /// model locally).
   static const _modelOverride = String.fromEnvironment('AI_MODEL');
 
-  static const defaultModel = 'gemini-3.5-flash';
+  static const defaultModel = 'gemini-4-hydrogen';
 
   static const defaults = AiSettings(
     enabled: true,

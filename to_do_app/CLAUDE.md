@@ -58,15 +58,25 @@ proportionally) rather than assuming the app code is at fault.
 Firebase (replaced Supabase): only used for AI, through Firebase AI Logic
 (`firebase_ai`, Gemini Developer API). `FirebaseSetup.init`
 (`services/firebase_setup.dart`) starts Firebase and App Check in the
-background and never throws; `lib/firebase_options.dart` is a placeholder
-until `flutterfire configure` overwrites it, and without it the AI features
-throw `AiNotSetUpException` (shown as "AI isn't set up"). `AiTaskService`
+background and never throws; `lib/firebase_options.dart` holds the Android options of project
+`to-do-app-a294b` (from `android/app/google-services.json`); on platforms it
+does not cover, the AI features throw `AiNotSetUpException` (shown as "AI
+isn't set up"). `AiTaskService`
 (`services/ai_task_service.dart`) returns the old Edge Function shape
 `{success, tasks: [...]}`. Model, prompt template and an off switch come
 from Remote Config via `AiSettings` (`services/ai_settings.dart`: keys
 `ai_enabled`, `ai_model`, `ai_prompt` with `{goal}`/`{timeframe}`/`{now}`);
 built-in defaults apply when Remote Config is unavailable, bad values are
 ignored, and `--dart-define=AI_MODEL=...` overrides the model.
+Default model `gemini-4-hydrogen` (`gemini-3.5-flash` was often
+"overloaded"); requests use a low thinking level and a 60 s timeout
+(`AiTimeoutException`). App Check: release builds use Play Integrity, debug
+builds the debug provider (token in logcat, register it in Firebase ›
+App Check). `firebase_ai` aborts a request when the App Check token cannot
+be fetched, so `AiTaskService` then retries once through a second Firebase
+app without App Check (`ai-without-app-check`); Firebase accepts that only
+while App Check is not enforced for AI Logic, otherwise
+`AiAppCheckException` is shown.
 
 ## Architecture
 
@@ -189,6 +199,15 @@ evaluated on local wall time (`tz.local`). `repeatType` is kept as a coarse
 label for older screens. Schema v4 folded the old per-occurrence copies
 (`source == "repeat"`) into their series.
 
+On the task list (Default grouping only) `OccurrenceList.expand`
+(`services/occurrence_list.dart`) spreads a series over the groups: up to
+50 missed and 50 upcoming open occurrences (all of today's), or in the
+completed view its done occurrences. The series stands for its due
+occurrence; other rows are unsaved copies, and `OccurrenceList.of(row)`
+gives their series and day (tick/untick/delete act on that day, edit and
+star on the series). The calendar page shows every occurrence via
+`RepeatSeries.occursOn` instead.
+
 Auth is split from sync: `AuthProvider` (`lib/providers/auth_provider.dart`)
 is just a thin bag of sign-in booleans + display name for the UI to watch.
 The actual OAuth flows live in `services/google_sign.dart` (Google Sign-In +
@@ -255,6 +274,27 @@ plan / evening review / task overview) use fixed notification IDs
 setting cancels-and-replaces that one notification instead of piling up
 duplicates.
 
+Reminders use exact alarms only when Android allows it
+(`NotificationService.scheduleMode`; Android 14+ denies the permission by
+default, and an exact schedule then failed silently), otherwise inexact.
+After that fix all reminders are scheduled again once (`db.remindersRebuilt`).
+
+Working without opening the app (all Android):
+- Reminder **Done** (`showsUserInterface: false`): the background handler
+  queues it (`WidgetService.enqueueDone`, key `pending_done`) and calls
+  `BackgroundSync.runWidgetQueue`, like a Today-widget tick.
+- `BackgroundSync.runWidgetQueue` / `runAiAdd` use `_runWithBoxes`: the
+  running app does the work (port command `widget` / `aiadd` + text),
+  otherwise a short background run opens Hive (waiting if another run has
+  it) and applies it; background runs use the user's language.
+- **AI add widget**: tap opens `ClipboardAddActivity` (Kotlin, invisible;
+  only a focused app may read the clipboard), which sends
+  `todoapp://aiadd?text=` to `widgetTapped`; that queues a WorkManager job
+  (`todo.aiAdd`, `BackgroundSync.enqueueAiAdd`) so Android does not freeze
+  the process mid-request; `AiAddService.add` reads the text (AI or the
+  parser), saves it via `TaskCreator` and posts an "Added ..." notification.
+  Widgets cannot use long-press (the launcher owns it).
+
 Reminder notifications carry a JSON `ReminderPayload` (task id, ids of all
 its reminders; older `[a, b]` list payloads are still read) and three
 buttons: Done (opens the app; `NotificationService.onMarkDone`, set by the
@@ -266,7 +306,7 @@ reminders (it includes the snooze id), and `scheduleTaskReminders` to
 schedule without a screen.
 
 The native side: `android/app/.../MainActivity.kt` exposes a custom
-`MethodChannel` (`com.example.to_do_app/ringtone`) wrapping Android's
+`MethodChannel` (`com.southsft.todapp/ringtone`) wrapping Android's
 `RingtoneManager` picker UI, called from `lib/components/ringtone_picker.dart`.
 
 ### Quick add and overdue
@@ -300,6 +340,62 @@ written) and moving it to another day go through `TaskDays`
   endpoint (`AiTaskService`) and reads `tasks[0].subtasks`; the user ticks
   which to keep in `SplitStepsSheet`.
 
+### Sticky notes
+
+`StickyNote` (`models/sticky_note.dart`) is free text kept apart from tasks:
+plain maps in the `meta` box (key `stickyNotes`, newest first) through
+`db.stickyNotes` / `putStickyNote` / `removeStickyNote` / `restoreStickyNote`;
+`db.stickyNotesRevision` (a `ValueNotifier`) bumps on every change. Not in
+Drive backups or calendar sync. `StickyNotesPage` shows one note per page on
+ruled paper (`components/ruled_paper.dart`: `RuledPaperSpec` keeps text on
+the rules via a forced strut), swipe between notes, saves as you type
+(400 ms), drops notes left empty. Pinned notes show in `PinnedNotesStrip`
+at the top of the task list. Entry points: the note button in
+`TaskPageAppBar` (tap = new note, long-press = all notes) and the
+`todoapp://note` launcher shortcut (`NewNoteLink`).
+
+### Launcher icon and splash
+
+Generated by `branding/make_icon.py` (run from `to_do_app/`): adaptive icon
+(`drawable/ic_launcher_foreground.xml`, monochrome, `mipmap-anydpi-v26`),
+legacy PNGs, and `branding/icon_512.png` for Play. The splash reuses the
+foreground on `@color/ic_launcher_background`: `drawable/launch_background.xml`
+before Android 12, `values-v31` / `values-night-v31` styles after.
+
+### Dark theme
+
+`darkMode`'s Material `primary` is the near-black surface (`#141414`, app
+bars use it), so Material controls that colour themselves from `primary`
+get accent-based component themes from `withDarkControls`
+(`themes/dark_controls.dart`: checkbox, radio, switch, buttons, cursor,
+focus line, progress, tab bar, snackbar, date/time pickers). In custom code
+use `context.appColors.accent` (not `colorScheme.primary`) for anything drawn
+on the surface; in light mode they are the same colour. A chosen accent is
+lightened in dark mode by `readableOnDark` (same hue, at least 4.5:1); the
+saved accent is unchanged. Use `appColors.muted` for secondary text rather
+than low-alpha `onSurface` or fixed greys. `test/themes/dark_contrast_test.dart`
+checks the ratios.
+
+### Languages
+
+gen-l10n, ARB files in `lib/l10n/` (`app_en.arb` is the template): English,
+Sinhala, Tamil, Spanish, Japanese, Simplified Chinese (`zh`), Hindi.
+`AppLanguage` (`l10n/app_language.dart`) lists them; the setting stores the
+English name. Every user-visible text goes through the ARB files:
+`context.l10n.key` in widgets, `AppStrings.current.key` (`l10n/l10n.dart`)
+where there is no context (notifications, `RepeatSeries.describe`, sync
+messages). Stored values (priorities, repeat/reminder types, category names,
+setting values, group keys) stay English and are mapped only for display
+(e.g. `taskSheetCategoryLabel`, `TaskListLabels`, `repeatTypeLabel`).
+`AppStrings.use` (called by `LanguageProvider`) also sets
+`Intl.defaultLocale`, so `DateFormat` without a locale and the
+`DateTimeUtilsHelper.display*` helpers follow the language (non-English
+uses the language's own month-name order); the storage/parse helpers are
+pinned to `en_US`. Changing the language reschedules the daily
+notifications and redraws the widgets (callback from `main.dart`). Exports
+(CSV/ICS) stay English. Add a string: key in `app_en.arb`, then all six
+other files, then `flutter gen-l10n`.
+
 ### Settings
 
 `AppSettings` (`lib/models/settings.dart`) is an immutable value class
@@ -318,13 +414,18 @@ Date/time **display** formatting goes through `DateTimeUtilsHelper`'s
 storage functions at a settings-driven format, or existing stored due
 dates/times will misparse.
 
-Time zone handling has a similar split: `main.dart`'s `initLocalTimeZone()`
-auto-detects the device zone on every launch *unless*
-`AppSettings.timeZoneManuallySet` is true, in which case it resolves the
-user's picked zone label through `DateTimeUtilsHelper.locationFromTimeZoneLabel`
-(a friendly-label → IANA-id lookup table, since the Settings picker shows
-strings like `"UTC+5:30 (Colombo / Mumbai)"` but `package:timezone` needs
-real IANA ids like `"Asia/Colombo"`).
+Time zones: tasks are stored in UTC and shown in `tz.local`
+(`package:timezone`, full database via `tz.initializeTimeZones()`).
+`AppStartup.applySavedTimeZone` sets it synchronously at launch from
+`AppSettings.timeZoneLabel` (an IANA id; old friendly labels like
+"UTC+5:30 (Colombo / Mumbai)" still resolve via
+`DateTimeUtilsHelper.locationFromTimeZoneLabel`). Unless
+`timeZoneManuallySet`, `AppStartup.detectTimeZone` asks the phone
+(`flutter_timezone`) after the first frame and again on every resume.
+`TimeZoneService` (`services/time_zone_service.dart`) backs the Settings
+picker (Automatic + every Region/City zone with its current offset) and
+`apply()`, run whenever `tz.local` changes: reschedules all reminders and
+the daily summaries (they repeat at a clock time) and redraws widgets.
 
 ### Navigation
 

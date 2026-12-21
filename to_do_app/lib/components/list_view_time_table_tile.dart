@@ -1,8 +1,10 @@
+import 'package:to_do_app/themes/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:to_do_app/components/rename_file_dialog.dart';
 import 'package:to_do_app/data/file_database_repository.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/services/file_storage_service.dart';
 
 class ListViewTimeTableTile extends StatefulWidget {
@@ -86,7 +88,7 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
           // ],
           borderRadius: BorderRadius.circular(8),
           border: Border(
-            bottom: BorderSide(color: Theme.of(context).colorScheme.primary),
+            bottom: BorderSide(color: context.appColors.accent),
           ),
           color: Theme.of(context).colorScheme.secondary,
         ),
@@ -98,9 +100,7 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
 
-                splashColor: Theme.of(
-                  context,
-                ).colorScheme.primary.withValues(alpha: 0.2),
+                splashColor: context.appColors.accent.withValues(alpha: 0.2),
                 radius: 30,
                 onTap: () async {
                   // Implement file open functionality
@@ -126,8 +126,8 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
                             ),
                           ),
                           Text(
-                            "$fileSize bytes",
-                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                            context.l10n.screensFileBytes(fileSize),
+                            style: TextStyle(fontSize: 12, color: context.appColors.muted),
                           ),
                         ],
                       ),
@@ -184,7 +184,9 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
                     if (context.mounted) {
                       ScaffoldMessenger.of(
                         context,
-                      ).showSnackBar(SnackBar(content: Text('File Renamed')));
+                      ).showSnackBar(
+                        SnackBar(content: Text(context.l10n.screensFileRenamed)),
+                      );
                     }
                     break;
                   case 'delete':
@@ -194,7 +196,9 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
                     if (mounted) {
                       ScaffoldMessenger.of(
                         context,
-                      ).showSnackBar(SnackBar(content: Text('File deleted')));
+                      ).showSnackBar(
+                        SnackBar(content: Text(context.l10n.screensFileDeleted)),
+                      );
                     }
                     widget.onDeleted.call();
 
@@ -203,15 +207,21 @@ class _ListViewTimeTableTileState extends State<ListViewTimeTableTile> {
               },
               itemBuilder:
                   (context) => <PopupMenuEntry<String>>[
-                    PopupMenuItem<String>(value: "star", child: Text("Star")),
-                    PopupMenuItem<String>(value: "share", child: Text("Share")),
+                    PopupMenuItem<String>(
+                      value: "star",
+                      child: Text(context.l10n.star),
+                    ),
+                    PopupMenuItem<String>(
+                      value: "share",
+                      child: Text(context.l10n.screensFileShare),
+                    ),
                     PopupMenuItem<String>(
                       value: "rename",
-                      child: Text("Rename"),
+                      child: Text(context.l10n.screensFileRename),
                     ),
                     PopupMenuItem<String>(
                       value: "delete",
-                      child: Text("Delete"),
+                      child: Text(context.l10n.screensFileDelete),
                     ),
                   ],
             ),

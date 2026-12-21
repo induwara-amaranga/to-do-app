@@ -1,3 +1,4 @@
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/task.dart';
 
 /// A task in the Recently deleted bin. Kept for [ToDoDataBase.binDays] days,
@@ -41,10 +42,11 @@ class DeletedTask {
   }
 
   /// Human label for [from], e.g. "Deleted in Google Calendar".
+  /// In the app's current language ([AppStrings]).
   String get fromLabel => switch (from) {
-    'google' => 'Deleted in Google Calendar',
-    'outlook' => 'Deleted in Outlook',
-    'local calendar' => 'Deleted in the phone calendar',
-    _ => 'Deleted in the app',
+    'google' => AppStrings.current.screensDeletedInGoogle,
+    'outlook' => AppStrings.current.screensDeletedInOutlook,
+    'local calendar' => AppStrings.current.screensDeletedInPhone,
+    _ => AppStrings.current.screensDeletedInApp,
   };
 }

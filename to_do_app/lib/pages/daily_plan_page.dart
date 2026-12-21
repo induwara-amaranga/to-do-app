@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:intl/intl.dart';
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/services/daily_plan_service.dart';
 import 'package:to_do_app/services/notification_service.dart';
+import 'package:to_do_app/sync/recurrence.dart';
 import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/sync/sync_engine.dart';
 import 'package:to_do_app/themes/app_colors.dart';
@@ -42,7 +44,8 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
   Future<void> _doToday(Task task) async {
     if (await DailyPlanService.doToday(db, task)) {
       _afterMove(task);
-      _snack('"${task.name}" is on today');
+      if (!mounted) return;
+      _snack(context.l10n.taskEditPlanOnToday(task.name));
     }
   }
 
@@ -51,7 +54,8 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
       await DailyPlanService.doToday(db, t);
       _afterMove(t);
     }
-    _snack(tasks.length == 1 ? 'Moved 1 task to today' : 'Moved ${tasks.length} tasks to today');
+    if (!mounted) return;
+    _snack(context.l10n.taskEditPlanMovedToToday(tasks.length));
   }
 
   Future<void> _move(Task task) async {
@@ -66,19 +70,23 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: Text('Move "${task.name}"',
+              title: Text(context.l10n.moveTask(task.name),
                   style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
-            for (final (label, days) in const [('Tomorrow', 1), ('In 2 days', 2), ('Next week', 7)])
+            for (final (label, days) in [
+              (context.l10n.tomorrow, 1),
+              (context.l10n.inTwoDays, 2),
+              (context.l10n.nextWeek, 7),
+            ])
               ListTile(
                 leading: const Icon(Icons.event_outlined),
                 title: Text(label),
-                trailing: Text(DateFormat('EEE, d MMM').format(today.add(Duration(days: days)))),
+                trailing: Text(_shortDate(today.add(Duration(days: days)))),
                 onTap: () => Navigator.pop(ctx, today.add(Duration(days: days))),
               ),
             ListTile(
               leading: const Icon(Icons.calendar_month_outlined),
-              title: const Text('Pick a date…'),
+              title: Text(context.l10n.pickDate),
               onTap: () async {
                 final picked = await showDatePicker(
                   context: ctx,
@@ -96,7 +104,8 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
     if (choice == null || !mounted) return;
     if (await DailyPlanService.moveTo(db, task, choice)) {
       _afterMove(task);
-      _snack('"${task.name}" moved to ${DateFormat('EEE, d MMM').format(choice)}');
+      if (!mounted) return;
+      _snack(context.l10n.taskEditPlanMovedTo(task.name, _shortDate(choice)));
     }
   }
 
@@ -112,16 +121,21 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
       ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating));
   }
 
+  /// "Wed, 7 Jan" in the app language.
+  static String _shortDate(DateTime d) =>
+      localizedDate(d, 'EEE, d MMM', DateFormat.MMMEd);
+
   String _when(Task t) {
+    final l = context.l10n;
     final due = RepeatSeries.dueUtc(t);
     final day = TaskDays.dueDay(t);
-    if (day == null) return 'No date';
+    if (day == null) return l.taskEditPlanNoDate;
     final hasTime = t.dueTime != null && t.dueTime!.isNotEmpty && due != null;
     final today = TaskDays.today();
     final dayText = day == today
-        ? 'Today'
+        ? l.today
         : day == today.add(const Duration(days: 1))
-            ? 'Tomorrow'
+            ? l.tomorrow
             : DateTimeUtilsHelper.displayDateFriendly(day, db.settings);
     if (!hasTime) return dayText;
     return '$dayText · ${DateTimeUtilsHelper.displayTime(RepeatSeries.toWall(due), db.settings)}';
@@ -133,7 +147,12 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
     final cs = Theme.of(context).colorScheme;
     final plan = DailyPlanService.build(db.toDoList);
     final hour = DateTime.now().hour;
-    final greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    final l = context.l10n;
+    final greeting = hour < 12
+        ? l.taskEditGoodMorning
+        : hour < 18
+            ? l.taskEditGoodAfternoon
+            : l.taskEditGoodEvening;
 
     return Scaffold(
       backgroundColor: cs.surface,
@@ -141,7 +160,7 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
         backgroundColor: cs.surface,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          "Today's plan",
+          l.todaysPlan,
           style: TextStyle(
             fontFamily: 'Manrope',
             fontWeight: FontWeight.w800,
@@ -163,7 +182,7 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
             ),
           ),
           Text(
-            DateFormat('EEEE, d MMMM').format(TaskDays.today()),
+            localizedDate(TaskDays.today(), 'EEEE, d MMMM', DateFormat.MMMMEEEEd),
             style: TextStyle(color: colors.muted),
           ),
           const SizedBox(height: 20),
@@ -174,13 +193,13 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
                 children: [
                   Icon(Icons.wb_sunny_outlined, size: 56, color: colors.muted),
                   const SizedBox(height: 12),
-                  Text('Nothing planned. Enjoy your day!',
+                  Text(context.l10n.nothingPlanned,
                       style: TextStyle(color: colors.muted)),
                 ],
               ),
             ),
           if (plan.today.isNotEmpty) ...[
-            _SectionTitle('Today', plan.today.length),
+            _SectionTitle(context.l10n.today, plan.today.length),
             for (final t in plan.today)
               _PlanTile(
                 key: ValueKey('today_${t.id}'),
@@ -193,12 +212,12 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
           ],
           if (plan.overdue.isNotEmpty) ...[
             _SectionTitle(
-              'Overdue',
+              context.l10n.widgetOverdue,
               plan.overdue.length,
               action: TextButton(
                 key: const ValueKey('plan_move_all_overdue'),
                 onPressed: () => _moveAllOverdue(plan.overdue),
-                child: const Text('All to today'),
+                child: Text(context.l10n.allToToday),
               ),
             ),
             for (final t in plan.overdue)
@@ -213,11 +232,11 @@ class _DailyPlanPageState extends State<DailyPlanPage> {
             const SizedBox(height: 16),
           ],
           if (plan.suggested.isNotEmpty) ...[
-            _SectionTitle('Suggested', plan.suggested.length),
+            _SectionTitle(l.taskEditPlanSuggested, plan.suggested.length),
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'Coming up soon or without a date. Pull one into today?',
+                l.taskEditPlanSuggestedHint,
                 style: TextStyle(color: colors.muted, fontSize: 13),
               ),
             ),
@@ -312,10 +331,10 @@ class _PlanTile extends StatelessWidget {
           ),
           if (task.isStarred) Icon(Icons.star, size: 18, color: colors.accent),
           if (onDoToday != null)
-            TextButton(onPressed: onDoToday, child: const Text('Do today')),
+            TextButton(onPressed: onDoToday, child: Text(context.l10n.doToday)),
           if (onMove != null)
             IconButton(
-              tooltip: 'Move',
+              tooltip: context.l10n.move,
               icon: const Icon(Icons.event_repeat_outlined),
               onPressed: onMove,
             ),

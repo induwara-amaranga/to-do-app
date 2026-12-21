@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widgets, app shortcuts and the Quick Settings tile. -->
+<resources>
+    <string name="widget_today_label">අද කාර්යයන්</string>
+    <string name="widget_today_description">අද කාර්යයන්. යෙදුම විවෘත නොකර ඒවා සලකුණු කරන්න.</string>
+    <string name="widget_quick_add_label">ඉක්මන් එක් කිරීම</string>
+    <string name="widget_quick_add_description">එක් තට්ටුවකින් කාර්යයක් එක් කරන්න.</string>
+    <string name="widget_add_task">කාර්යයක් එක් කරන්න</string>
+    <string name="shortcut_new_task">නව කාර්යය</string>
+    <string name="shortcut_new_task_long">නව කාර්යයක් එක් කරන්න</string>
+    <string name="shortcut_today">අද</string>
+    <string name="shortcut_today_long">අද සැලැස්ම</string>
+    <string name="tile_quick_add">කාර්යයක් එක් කරන්න</string>
+</resources>

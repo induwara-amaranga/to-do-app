@@ -1,4 +1,5 @@
 import 'package:timezone/timezone.dart' as tz;
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/sync/recurrence.dart';
 
@@ -59,6 +60,9 @@ class RepeatSeries {
     wall.hour,
     wall.minute,
   ).toUtc();
+
+  /// Points [t]'s due date and time at the UTC instant [utc].
+  static void setDue(Task t, DateTime utc) => _setDue(t, utc);
 
   static void _setDue(Task t, DateTime utc) {
     String two(int v) => v.toString().padLeft(2, '0');
@@ -324,10 +328,12 @@ class RepeatSeries {
     return s;
   }
 
-  static String describe(Task t) {
+  /// The rule as text for the task card, in the app language ([l] defaults
+  /// to [AppStrings.current]).
+  static String describe(Task t, [AppLocalizations? l]) {
     final rule = ruleOf(t);
     final start = startUtc(t);
     if (rule == null || start == null) return '';
-    return rule.describe(toWall(start));
+    return rule.describe(toWall(start), l);
   }
 }

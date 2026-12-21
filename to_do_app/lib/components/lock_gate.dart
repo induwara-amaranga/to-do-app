@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/services/app_lock.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
@@ -100,6 +101,7 @@ class _LockScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final colors = context.appColors;
+    final l = context.l10n;
     return Material(
       key: const ValueKey('lock_screen'),
       color: cs.surface,
@@ -113,7 +115,7 @@ class _LockScreen extends StatelessWidget {
                 Icon(Icons.lock_outline, size: 64, color: colors.accent),
                 const SizedBox(height: 16),
                 Text(
-                  'Tasks are locked',
+                  l.settingsLockedTitle,
                   style: TextStyle(
                     fontFamily: 'Manrope',
                     fontSize: 22,
@@ -123,7 +125,7 @@ class _LockScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Use your fingerprint, face or screen lock to open the app.',
+                  l.settingsLockedBody,
                   textAlign: TextAlign.center,
                   style: TextStyle(color: colors.muted),
                 ),
@@ -132,7 +134,7 @@ class _LockScreen extends StatelessWidget {
                   key: const ValueKey('unlock_button'),
                   onPressed: onUnlock,
                   icon: const Icon(Icons.fingerprint),
-                  label: const Text('Unlock'),
+                  label: Text(l.settingsUnlock),
                 ),
               ],
             ),

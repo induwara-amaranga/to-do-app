@@ -5,6 +5,37 @@ import 'package:to_do_app/services/ai_task_service.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('AiTaskService.isAppCheckFailure', () {
+    test('recognises an App Check token failure on the device', () {
+      expect(
+        AiTaskService.isAppCheckFailure(Exception(
+          '[firebase_app_check/unknown] Error returned from API. code: 403 '
+          'body: App attestation failed.',
+        )),
+        isTrue,
+      );
+    });
+
+    test('recognises Firebase rejecting a request without App Check', () {
+      expect(
+        AiTaskService.isAppCheckFailure(
+          Exception('Firebase App Check token is invalid.'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('other errors are not App Check failures', () {
+      expect(
+        AiTaskService.isAppCheckFailure(
+          Exception('Gemini Developer API is overloaded. Please try again later.'),
+        ),
+        isFalse,
+      );
+      expect(AiTaskService.isAppCheckFailure(const FormatException('bad json')), isFalse);
+    });
+  });
+
   group('AiTaskService.parseResponse', () {
     test('wraps the JSON array in the old Edge Function shape', () {
       final r = AiTaskService.parseResponse(

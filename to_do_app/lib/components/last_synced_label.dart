@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/providers/calendar_sync_provider.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
@@ -7,20 +8,21 @@ import 'package:to_do_app/themes/app_colors.dart';
 class LastSyncedLabel extends StatelessWidget {
   const LastSyncedLabel({super.key});
 
-  static String _describe(DateTime? at) {
-    if (at == null) return 'Not synced yet';
+  static String _describe(AppLocalizations l, DateTime? at) {
+    if (at == null) return l.syncNotSyncedYet;
     final diff = DateTime.now().difference(at);
-    if (diff.inMinutes < 1) return 'Last synced just now';
-    if (diff.inHours < 1) return 'Last synced ${diff.inMinutes} min ago';
-    if (diff.inDays < 1) return 'Last synced ${diff.inHours} h ago';
-    return 'Last synced ${diff.inDays} d ago';
+    if (diff.inMinutes < 1) return l.syncLastSynced(l.syncAgoJustNow);
+    if (diff.inHours < 1) return l.syncLastSynced(l.syncAgoMinutes(diff.inMinutes));
+    if (diff.inDays < 1) return l.syncLastSynced(l.syncAgoHours(diff.inHours));
+    return l.syncLastSynced(l.syncAgoDays(diff.inDays));
   }
 
   @override
   Widget build(BuildContext context) {
     final sync = context.watch<CalendarSyncProvider>();
+    final l = context.l10n;
     return Text(
-      sync.isSyncing ? 'Syncing…' : _describe(sync.lastSyncedAt),
+      sync.isSyncing ? l.syncSyncing : _describe(l, sync.lastSyncedAt),
       style: TextStyle(fontSize: 12, color: context.appColors.muted),
     );
   }

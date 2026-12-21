@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:to_do_app/services/ai_settings.dart';
 import 'package:to_do_app/services/firebase_setup.dart';
 
@@ -25,28 +27,92 @@ class AiTaskService {
     if (!settings.enabled) {
       throw const AiDisabledException();
     }
-    final gemini = FirebaseAI.googleAI().generativeModel(
-      model: settings.model,
-      generationConfig: GenerationConfig(
-        responseMimeType: 'application/json',
-        responseSchema: taskListSchema,
-      ),
+    final prompt = buildPrompt(
+      goal: goal,
+      timeframe: timeframe,
+      now: DateTime.now().toLocal(),
+      template: settings.promptTemplate,
     );
-    try {
-      final response = await gemini.generateContent([
-        Content.text(
-          buildPrompt(
-            goal: goal,
-            timeframe: timeframe,
-            now: DateTime.now().toLocal(),
-            template: settings.promptTemplate,
-          ),
+    Future<Map<String, dynamic>> run(FirebaseAI ai) async {
+      final gemini = ai.generativeModel(
+        model: settings.model,
+        generationConfig: GenerationConfig(
+          responseMimeType: 'application/json',
+          responseSchema: taskListSchema,
+          // A short JSON list needs little reasoning; full thinking made
+          // answers take minutes when the service was busy.
+          thinkingConfig: ThinkingConfig.withThinkingLevel(ThinkingLevel.low),
         ),
-      ]);
+      );
+      final response = await gemini
+          .generateContent([Content.text(prompt)])
+          .timeout(timeout, onTimeout: () => throw const AiTimeoutException());
       return parseResponse(response.text);
+    }
+
+    if (!_skipAppCheck) {
+      try {
+        return await run(FirebaseAI.googleAI());
+      } catch (e) {
+        if (e is AiTimeoutException) rethrow;
+        if (!isAppCheckFailure(e)) {
+          // The UI shows a short message; the cause is only in the debug log.
+          debugPrint('AI call failed (model ${settings.model}): $e');
+          throw Exception('Error during AI call: $e');
+        }
+        debugPrint('App Check token unavailable ($e); retrying without it');
+      }
+    }
+    // This install has no valid App Check token (a debug build whose token
+    // is not registered, or a sideloaded release build). The plugin aborts
+    // before sending in that case, so ask through a Firebase app without
+    // App Check: Firebase accepts it only while App Check is not enforced
+    // for AI Logic, so this never gets around enforcement.
+    try {
+      final result = await run(FirebaseAI.googleAI(app: await _appWithoutAppCheck()));
+      _skipAppCheck = true;
+      return result;
+    } on AiTimeoutException {
+      rethrow;
     } catch (e) {
+      _skipAppCheck = false;
+      debugPrint('AI call without App Check failed (model ${settings.model}): $e');
+      if (isAppCheckFailure(e)) throw const AiAppCheckException();
       throw Exception('Error during AI call: $e');
     }
+  }
+
+  /// Longest wait for one answer before giving up.
+  static const timeout = Duration(seconds: 60);
+
+  /// Set once a call without App Check worked, so later calls skip the
+  /// failing token request (reset when such a call fails).
+  static bool _skipAppCheck = false;
+  static FirebaseApp? _plainApp;
+
+  /// A second Firebase app with the same project settings and no App Check
+  /// registered on it.
+  static Future<FirebaseApp> _appWithoutAppCheck() async {
+    const name = 'ai-without-app-check';
+    if (_plainApp != null) return _plainApp!;
+    for (final app in Firebase.apps) {
+      if (app.name == name) return _plainApp = app;
+    }
+    return _plainApp = await Firebase.initializeApp(
+      name: name,
+      options: Firebase.app().options,
+    );
+  }
+
+  /// Whether [e] means App Check refused this app: the token request failed
+  /// on the device, or Firebase rejected the request for lack of one.
+  @visibleForTesting
+  static bool isAppCheckFailure(Object e) {
+    if (e is FirebaseException && e.plugin == 'firebase_app_check') return true;
+    final text = '$e'.toLowerCase();
+    return text.contains('firebase_app_check') ||
+        text.contains('app attestation failed') ||
+        text.contains('app check');
   }
 
   /// The prompt: [template] from Remote Config with {goal}, {timeframe} and
@@ -144,6 +210,22 @@ class AiDisabledException implements Exception {
   const AiDisabledException();
   @override
   String toString() => 'AI is turned off for now.';
+}
+
+/// The model did not answer within [AiTaskService.timeout].
+class AiTimeoutException implements Exception {
+  const AiTimeoutException();
+  @override
+  String toString() => 'AI took too long to answer.';
+}
+
+/// Firebase App Check refused this install: App Check is enforced for AI
+/// Logic and this build cannot prove it is the real app (an unregistered
+/// debug token, or a release build not installed from Google Play).
+class AiAppCheckException implements Exception {
+  const AiAppCheckException();
+  @override
+  String toString() => 'AI could not verify this app (Firebase App Check).';
 }
 
 /// Firebase has not been configured (`flutterfire configure` not run) or

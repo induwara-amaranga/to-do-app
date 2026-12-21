@@ -9,6 +9,7 @@ import 'package:to_do_app/utils/date_time_utils.dart';
 import 'dart:convert';
 
 import 'package:uuid/uuid.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 
 final _uuid = Uuid();
 
@@ -324,7 +325,7 @@ class OutlookCalendarService {
       if (existingIndex != -1) {
         // ✏️ Update existing record
         final t = db.toDoList[existingIndex];
-        t.name = e['subject'] ?? 'Untitled Event';
+        t.name = e['subject'] ?? AppStrings.current.syncUntitledEvent;
         t.note = e['bodyPreview'] ?? '';
         t.dueDate = dueDate;
         t.dueTime = dueTime;
@@ -341,7 +342,7 @@ class OutlookCalendarService {
       // ➕ Add new record
       db.toDoList.add(
         Task(
-          name: e['subject'] ?? 'Untitled Event',
+          name: e['subject'] ?? AppStrings.current.syncUntitledEvent,
           completed: false,
           note: e['bodyPreview'] ?? '',
           dueDate: dueDate,
@@ -473,7 +474,7 @@ class OutlookCalendarService {
       );
       if (existingIndex != -1) {
         final t = db.outlookCalTasks[existingIndex];
-        t.name = e['subject'] ?? 'Untitled Event';
+        t.name = e['subject'] ?? AppStrings.current.syncUntitledEvent;
         t.note = e['bodyPreview'] ?? '';
         t.dueDate = dueDate;
         t.dueTime = dueTime;
@@ -484,7 +485,7 @@ class OutlookCalendarService {
       // one-off: marking it repeating made screens expand it a second time.
       db.outlookCalTasks.add(
         CalendarEvent(
-          name: e['subject'] ?? 'Untitled Event',
+          name: e['subject'] ?? AppStrings.current.syncUntitledEvent,
           completed: false,
           note: e['bodyPreview'] ?? '',
           dueDate: dueDate,

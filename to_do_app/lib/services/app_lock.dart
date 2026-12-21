@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 
 /// Wraps the phone's own lock (fingerprint, face, or the screen-lock PIN,
 /// pattern or password) for the optional App lock. The app keeps no PIN of
@@ -33,9 +34,9 @@ class AppLock {
   }
 
   /// Shows the phone's unlock prompt. True if the user passed it.
-  static Future<bool> authenticate({
-    String reason = 'Unlock your tasks',
-  }) async {
+  /// [reason] defaults to "Unlock your tasks" in the app's language.
+  static Future<bool> authenticate({String? reason}) async {
+    reason ??= AppStrings.current.settingsUnlockPrompt;
     if (authenticateOverride != null) return authenticateOverride!(reason);
     try {
       return await _auth.authenticate(

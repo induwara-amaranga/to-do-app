@@ -9,6 +9,7 @@ import 'package:to_do_app/components/create_subtask_dialog.dart';
 import 'package:to_do_app/components/edit_subtask_dialog.dart';
 import 'package:to_do_app/components/form_controls.dart';
 import 'package:intl/intl.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/services/quick_add_parser.dart';
 import 'package:to_do_app/components/template_picker.dart';
 import 'package:to_do_app/models/task_template.dart';
@@ -53,7 +54,7 @@ class CreateTaskSheet extends StatefulWidget {
     this.initialDueTime,
     this.initialCategory = "None",
     this.initialPriority = "Low",
-    this.initialRepeatType = "daily",
+    this.initialRepeatType = "none",
     this.initialRrule,
     this.initialRemainderAmount = 0,
     this.initialRemainderType = "minutes",
@@ -177,7 +178,19 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
 
   // ── Quick add ─────────────────────────────────────────────────────────────
 
-  bool get _isNewTask => widget.buttonText == "Add Task";
+  /// Callers pass "Add Task" (or its translation) for a new task.
+  bool get _isNewTask =>
+      widget.buttonText == "Add Task" ||
+      widget.buttonText == AppStrings.current.addTaskButton;
+
+  /// The button text in the app language; callers may still pass the
+  /// English defaults.
+  String _buttonLabel(AppLocalizations l) => switch (widget.buttonText) {
+    "Add Task" => l.addTaskButton,
+    "Create Task" => l.taskEditCreateTaskButton,
+    "Save changes" || "Save Changes" => l.saveChanges,
+    _ => widget.buttonText,
+  };
   QuickAddResult? _quickAdd;
 
   void _onNameChanged() {
@@ -216,7 +229,9 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
 
   String _describeQuickAdd(QuickAddResult r) {
     final parts = <String>[];
-    if (r.date != null) parts.add(DateFormat('EEE, d MMM').format(r.date!));
+    if (r.date != null) {
+      parts.add(localizedDate(r.date!, 'EEE, d MMM', DateFormat.MMMEd));
+    }
     if (r.hour != null) {
       parts.add(
         TimeOfDay(hour: r.hour!, minute: r.minute ?? 0).format(context),
@@ -228,6 +243,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
       parts.add(
         rule.describe(
           DateTime(start.year, start.month, start.day, r.hour ?? 9, r.minute ?? 0),
+          context.l10n,
         ),
       );
     }
@@ -270,7 +286,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                     ],
                   ),
                 ),
-                TextButton(onPressed: _applyQuickAdd, child: const Text('Apply')),
+                TextButton(onPressed: _applyQuickAdd, child: Text(context.l10n.taskEditApply)),
               ],
             ),
           ),
@@ -429,6 +445,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final colors = context.appColors;
+    final l = context.l10n;
 
     return makeDismissible(
       context: context,
@@ -466,9 +483,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
 
                         // --- title ---
                         Text(
-                          widget.buttonText == "Add Task"
-                              ? 'Create New Task'
-                              : 'Edit Task',
+                          _isNewTask ? l.taskEditTitleNew : l.taskEditTitleEdit,
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: 'Manrope',
@@ -485,7 +500,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                               key: const ValueKey('from_template'),
                               onPressed: _pickTemplate,
                               icon: const Icon(Icons.bookmark_outline, size: 18),
-                              label: const Text('From template'),
+                              label: Text(l.taskEditFromTemplate),
                             ),
                           ),
                         const SizedBox(height: 20),
@@ -497,8 +512,8 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                             Expanded(
                               child: _LabeledField(
                                 controller: taskNameController,
-                                label: 'Task name or prompt text',
-                                hint: 'What needs doing?',
+                                label: l.taskEditNameLabel,
+                                hint: l.taskEditNameHint,
                                 autofocus: true,
                               ),
                             ),
@@ -517,8 +532,8 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                         // --- task note ---
                         _LabeledField(
                           controller: taskNoteController,
-                          label: 'Task note',
-                          hint: 'Add details (optional)',
+                          label: l.taskEditNoteLabel,
+                          hint: l.taskEditNoteHint,
                         ),
                         const SizedBox(height: 20),
 
@@ -561,7 +576,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        child: Text(widget.buttonText),
+                        child: Text(_buttonLabel(l)),
                       ),
                     ),
                   ),
@@ -579,7 +594,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionTitle('Subtasks', count: _addedSubtasks.length),
+        _SectionTitle(context.l10n.taskEditSubtasks, count: _addedSubtasks.length),
         const SizedBox(height: 8),
         ReorderableListView.builder(
           shrinkWrap: true,
@@ -643,14 +658,14 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                           ),
                           const SizedBox(height: 1),
                           Text(
-                            "${DateTimeUtilsHelper.formatDate(sub['dueDate'] is String ? DateTime.tryParse(sub['dueDate']) : sub['dueDate'] as DateTime?)}  "
-                            "${DateTimeUtilsHelper.formatTime(sub['dueTime'] is String ? DateTime.tryParse(sub['dueTime']) : sub['dueTime'] as DateTime?, format: 'hh:mm a')}",
+                            _subtaskWhen(sub),
                             style: TextStyle(fontSize: 12, color: colors.muted),
                           ),
                         ],
                       ),
                     ),
                     IconButton(
+                      tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
                       icon: Icon(Icons.delete, size: 22, color: colors.muted),
                       visualDensity: VisualDensity.compact,
                       onPressed:
@@ -673,7 +688,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                 Icon(Icons.add, size: 20, color: context.appColors.accent),
                 SizedBox(width: 6),
                 Text(
-                  'Add subtask',
+                  context.l10n.taskEditAddSubtask,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
@@ -694,7 +709,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('Due date'),
+        _SectionTitle(context.l10n.taskEditDueDate),
         const SizedBox(height: 8),
         Container(
           clipBehavior: Clip.antiAlias,
@@ -722,6 +737,13 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
               });
             },
             calendarFormat: _calendarFormat,
+            // Month and day names follow the app language by themselves
+            // (DateFormat without a locale); these are the format button's.
+            availableCalendarFormats: {
+              CalendarFormat.month: context.l10n.taskEditCalendarMonth,
+              CalendarFormat.twoWeeks: context.l10n.taskEditCalendarTwoWeeks,
+              CalendarFormat.week: context.l10n.taskEditCalendarWeek,
+            },
             headerStyle: HeaderStyle(
               titleCentered: true,
               titleTextStyle: TextStyle(fontSize: 18, color: cs.onSurface),
@@ -759,7 +781,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
               weekendTextStyle: TextStyle(fontSize: 15, color: cs.onSurface),
               outsideTextStyle: TextStyle(
                 fontSize: 15,
-                color: cs.onSurface.withValues(alpha: 0.35),
+                color: cs.onSurface.withValues(alpha: 0.5),
               ),
               todayDecoration: BoxDecoration(
                 color: cs.tertiary,
@@ -786,20 +808,18 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
 
   Widget _buildOptionsCard() {
     final colors = context.appColors;
+    final l = context.l10n;
     final rows = <Widget>[
       OptionRow(
         icon: Icons.schedule,
-        label: 'Set time',
+        label: l.taskEditSetTime,
         onTap: _pickTime,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               _selectedDueTime != null
-                  ? DateTimeUtilsHelper.formatTime(
-                    _selectedDueTime,
-                    format: "hh:mm a",
-                  ).toString()
+                  ? TimeOfDay.fromDateTime(_selectedDueTime!).format(context)
                   : '',
               style: TextStyle(fontSize: 15, color: colors.muted),
             ),
@@ -810,7 +830,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
       ),
       OptionRow(
         icon: Icons.star,
-        label: 'Star this task',
+        label: l.taskEditStarTask,
         trailing: AppToggle(
           value: _isStarred,
           onChanged: (value) {
@@ -820,7 +840,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
       ),
       OptionRow(
         icon: Icons.notifications,
-        label: 'Remind before',
+        label: l.taskEditRemindBefore,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -846,9 +866,10 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
               ),
             ),
             const SizedBox(width: 8),
-            DropChip(
+            _LabeledDropChip(
               value: _selectedRemainderType,
               options: widget.remainderTypes,
+              labelOf: (v) => taskSheetReminderTypeLabel(l, v),
               onChanged: (v) => setState(() => _selectedRemainderType = v),
             ),
           ],
@@ -856,9 +877,10 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
       ),
       OptionRow(
         icon: Icons.repeat,
-        label: 'Repeat',
-        trailing: DropChip(
+        label: l.taskEditRepeat,
+        trailing: _LabeledDropChip(
           value: _selectedRepeatType,
+          labelOf: (v) => repeatTypeLabel(v, l),
           options: [
             ...widget.repeatTypes.where((t) => t != _custom),
             _custom,
@@ -887,7 +909,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              RRule.tryParse(_customRrule)!.describe(_repeatStart()),
+              RRule.tryParse(_customRrule)!.describe(_repeatStart(), l),
               style: TextStyle(color: colors.accent, fontSize: 13),
             ),
           ),
@@ -928,7 +950,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('Priority'),
+        _SectionTitle(context.l10n.taskEditPriority),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -936,7 +958,10 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
               if (i > 0) const SizedBox(width: 8),
               Expanded(
                 child: SheetChip(
-                  label: widget.priorityTypes[i],
+                  label: taskSheetPriorityLabel(
+                    context.l10n,
+                    widget.priorityTypes[i],
+                  ),
                   selected: _selectedPriority == widget.priorityTypes[i],
                   dotColor: dot(widget.priorityTypes[i]),
                   center: true,
@@ -957,7 +982,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('Category'),
+        _SectionTitle(context.l10n.taskEditCategory),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -965,7 +990,7 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
           children: [
             for (final option in widget.categoryTypes)
               SheetChip(
-                label: option,
+                label: taskSheetCategoryLabel(context.l10n, option),
                 selected: _selectedCategory == option,
                 onTap: () => setState(() => _selectedCategory = option),
               ),
@@ -973,6 +998,17 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
         ),
       ],
     );
+  }
+
+  /// "5 Jan 2027  7:30 PM" under a subtask, in the app language.
+  String _subtaskWhen(Map<String, dynamic> sub) {
+    DateTime? read(Object? v) =>
+        v is String ? DateTime.tryParse(v) : v as DateTime?;
+    final date = read(sub['dueDate']) ?? DateTime.now();
+    final time = read(sub['dueTime']);
+    final dayText = localizedDate(date, 'yyyy-MM-dd', DateFormat.yMMMd);
+    if (time == null) return dayText;
+    return '$dayText  ${TimeOfDay.fromDateTime(time).format(context)}';
   }
 
   Widget makeDismissible({
@@ -1155,6 +1191,89 @@ class _CheckSquare extends StatelessWidget {
             checked
                 ? Icon(Icons.check, size: 14, color: context.appColors.onAccent)
                 : null,
+      ),
+    );
+  }
+}
+
+/// Display label for a stored priority value ("Low", "Medium", "High").
+String taskSheetPriorityLabel(AppLocalizations l, String priority) =>
+    switch (priority) {
+      'High' => l.priorityHigh,
+      'Medium' => l.priorityMedium,
+      'Low' => l.priorityLow,
+      _ => priority,
+    };
+
+/// Display label for a stored category: the built-in defaults are
+/// translated, names the user typed are shown as they are.
+String taskSheetCategoryLabel(AppLocalizations l, String category) =>
+    switch (category) {
+      'None' => l.taskEditCategoryNone,
+      'Work' => l.taskEditCategoryWork,
+      'Personal' => l.taskEditCategoryPersonal,
+      'Study' => l.taskEditCategoryStudy,
+      'Others' => l.taskEditCategoryOthers,
+      _ => category,
+    };
+
+/// Display label for a stored reminder unit ("minutes", "hours", ...).
+String taskSheetReminderTypeLabel(AppLocalizations l, String type) =>
+    switch (type.toLowerCase()) {
+      'minutes' => l.taskEditReminderMinutes,
+      'hours' => l.taskEditReminderHours,
+      'days' => l.taskEditReminderDays,
+      'weeks' => l.taskEditReminderWeeks,
+      'none' => l.taskEditReminderNone,
+      _ => type,
+    };
+
+/// [DropChip] that shows [labelOf] each stored option while reporting the
+/// stored value itself.
+class _LabeledDropChip extends StatelessWidget {
+  final String value;
+  final List<String> options;
+  final String Function(String) labelOf;
+  final ValueChanged<String> onChanged;
+  const _LabeledDropChip({
+    required this.value,
+    required this.options,
+    required this.labelOf,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return PopupMenuButton<String>(
+      initialValue: value,
+      onSelected: onChanged,
+      tooltip: '',
+      itemBuilder:
+          (_) => [
+            for (final o in options)
+              PopupMenuItem<String>(value: o, child: Text(labelOf(o))),
+          ],
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: colors.outline),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              labelOf(value),
+              style: TextStyle(
+                fontSize: 15,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.arrow_drop_down, size: 20, color: colors.muted),
+          ],
+        ),
       ),
     );
   }

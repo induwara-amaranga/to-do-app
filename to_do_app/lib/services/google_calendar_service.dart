@@ -11,6 +11,7 @@ import 'package:to_do_app/services/google_sign.dart';
 import 'package:to_do_app/services/sync_problem.dart';
 import 'package:uuid/uuid.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 
 final _uuid = Uuid();
 
@@ -28,7 +29,7 @@ class GoogleCalendarService {
   static const webClientId =
       '879200055223-f40a49a8tvse1ca2sngrudqh8r5f3ccg.apps.googleusercontent.com';
   static const androidClientId =
-      '879200055223-ber902b42l2nh4bbg43kuvs3tq41dd9i.apps.googleusercontent.com';
+      '746097430886-gebikk0ihr8l3mbqm76kmituj20obgor.apps.googleusercontent.com';
 
   // /// Signs in with Google → authenticates Supabase → returns Calendar API client
   // static Future<gcal.CalendarApi?> initializeSignIn() async {
@@ -309,7 +310,7 @@ class GoogleCalendarService {
       );
       if (existingIndex != -1) {
         final t = db.toDoList[existingIndex];
-        t.name = e.summary ?? 'Untitled Event';
+        t.name = e.summary ?? AppStrings.current.syncUntitledEvent;
         t.note = e.description ?? '';
         t.dueDate = dueDate;
         t.dueTime = dueTime;
@@ -325,7 +326,7 @@ class GoogleCalendarService {
 
       db.toDoList.add(
         Task(
-          name: e.summary ?? 'Untitled Event',
+          name: e.summary ?? AppStrings.current.syncUntitledEvent,
           completed: false,
           note: e.description ?? '',
           dueDate: dueDate,
@@ -395,7 +396,7 @@ class GoogleCalendarService {
           event.id ?? _uuid.v4(); // fallback to uuid if event.id missing
 
       final taskDetails = {
-        'taskName': event.summary ?? 'Untitled Event',
+        'taskName': event.summary ?? AppStrings.current.syncUntitledEvent,
         'taskNote': event.description ?? '',
         'dueDate': dueDate,
         'dueTime': dueTime,

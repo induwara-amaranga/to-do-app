@@ -5,6 +5,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
 //import 'package:path_provider/path_provider.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:intl/intl.dart';
 import 'package:to_do_app/data/backup.dart';
@@ -46,7 +47,7 @@ class _MyWidgetState extends State<SignInPage> {
 
   String _lastBackupText() {
     final t = widget.db.lastBackupAt;
-    if (t == null) return 'Never';
+    if (t == null) return context.l10n.syncBackupNever;
     return DateFormat('d MMM yyyy, HH:mm').format(t.toLocal());
   }
 
@@ -62,7 +63,7 @@ class _MyWidgetState extends State<SignInPage> {
     final ok = await _runDriveJob(() => DriveBackup.backupNow(widget.db));
     if (!mounted) return;
     setState(() => _busy = false);
-    if (ok) _snack('Backup finished.');
+    if (ok) _snack(context.l10n.syncBackupFinished);
   }
 
   Future<void> _setAutoBackup(bool on) async {
@@ -101,26 +102,31 @@ class _MyWidgetState extends State<SignInPage> {
     }
     final backup = data;
     if (backup == null) {
-      _snack('No backup found on Google Drive for this account.');
+      _snack(context.l10n.syncNoBackupFound);
       return;
     }
 
-    final when = backup.exportedAt == null
-        ? ''
-        : ' from ${DateFormat('d MMM yyyy, HH:mm').format(backup.exportedAt!.toLocal())}';
+    final l = context.l10n;
+    final body = backup.exportedAt == null
+        ? l.syncRestoreBody(
+            backup.tasks.length,
+            widget.db.toDoList.length,
+            ToDoDataBase.binDays,
+          )
+        : l.syncRestoreBodyDated(
+            DateFormat('d MMM yyyy, HH:mm').format(backup.exportedAt!.toLocal()),
+            backup.tasks.length,
+            widget.db.toDoList.length,
+            ToDoDataBase.binDays,
+          );
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Restore backup?'),
-        content: Text(
-          'The backup$when has ${backup.tasks.length} tasks. It replaces the '
-          '${widget.db.toDoList.length} tasks on this phone. Tasks added since the '
-          'backup are removed, also from your synced calendars; they stay in '
-          'Recently deleted for ${ToDoDataBase.binDays} days.',
-        ),
+        title: Text(l.syncRestoreTitle),
+        content: Text(body),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Restore')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.syncRestore)),
         ],
       ),
     );
@@ -135,10 +141,10 @@ class _MyWidgetState extends State<SignInPage> {
       await _scheduleReminders();
       SyncEngine.requestSoon(delay: Duration.zero);
       widget.onImported();
-      _snack('Restored ${widget.db.toDoList.length} tasks.');
+      _snack(AppStrings.current.syncRestored(widget.db.toDoList.length));
     } catch (e) {
       debugPrint('Restore failed: $e');
-      _snack("Couldn't restore the backup: $e");
+      _snack(AppStrings.current.syncRestoreFailed('$e'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -156,22 +162,22 @@ class _MyWidgetState extends State<SignInPage> {
             child: ListView(
               shrinkWrap: true,
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: Text(
-                    'Which backup?',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                    ctx.l10n.syncWhichBackup,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                   ),
                 ),
                 if (latest != null)
                   ListTile(
                     leading: const Icon(Icons.cloud_done_outlined),
-                    title: const Text('Latest backup'),
+                    title: Text(ctx.l10n.syncLatestBackup),
                     subtitle: Text(
                       latest.exportedAt == null
-                          ? '${latest.tasks.length} tasks'
+                          ? ctx.l10n.syncBackupTaskCount(latest.tasks.length)
                           : '${DateFormat('d MMM yyyy, HH:mm').format(latest.exportedAt!.toLocal())}'
-                              ' · ${latest.tasks.length} tasks',
+                              ' · ${ctx.l10n.syncBackupTaskCount(latest.tasks.length)}',
                     ),
                     onTap: () => Navigator.pop(ctx, latest),
                   ),
@@ -179,7 +185,7 @@ class _MyWidgetState extends State<SignInPage> {
                   ListTile(
                     leading: const Icon(Icons.history),
                     title: Text(fmt(c.day)),
-                    subtitle: const Text('Daily copy'),
+                    subtitle: Text(ctx.l10n.syncDailyCopy),
                     onTap: () => Navigator.pop(ctx, c),
                   ),
               ],
@@ -271,16 +277,16 @@ class _MyWidgetState extends State<SignInPage> {
             },
             itemBuilder:
                 (context) => [
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'signOut',
-                    child: Text('sign Out'),
+                    child: Text(context.l10n.syncSignOut),
                   ),
                   //const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
           ),
         ],
         title: Text(
-          'Sign In with Google',
+          context.l10n.syncSignInWithGoogle,
           style: TextStyle(
             color: Theme.of(context).colorScheme.onPrimary,
             fontSize: 20,
@@ -318,7 +324,7 @@ class _MyWidgetState extends State<SignInPage> {
             Text(
               auth.isGoogleSignedIn && auth.displayName.isNotEmpty
                   ? auth.displayName
-                  : 'Not Signed In!',
+                  : context.l10n.syncNotSignedIn,
 
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
@@ -417,7 +423,7 @@ class _MyWidgetState extends State<SignInPage> {
                   borderRadius: BorderRadius.circular(20),
                 ),
               ),
-              child: const Text('Backup'),
+              child: Text(context.l10n.syncBackup),
             ),
 
             SizedBox(height: 14),
@@ -436,7 +442,7 @@ class _MyWidgetState extends State<SignInPage> {
                   borderRadius: BorderRadius.circular(20),
                 ),
               ),
-              child: const Text('Restore'),
+              child: Text(context.l10n.syncRestore),
             ),
             SizedBox(height: 48),
             Row(
@@ -448,7 +454,7 @@ class _MyWidgetState extends State<SignInPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Auto Back Up With Google Drive',
+                        context.l10n.syncAutoBackupTitle,
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -456,8 +462,7 @@ class _MyWidgetState extends State<SignInPage> {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Backs up your tasks to Google Drive once a day, even when the app is closed. '
-                        'The last ${GoogleDriveService.keepCopies} days are kept.',
+                        context.l10n.syncAutoBackupSubtitle(GoogleDriveService.keepCopies),
                         style: TextStyle(
                           fontSize: 14,
                           color: context.appColors.muted,
@@ -480,7 +485,7 @@ class _MyWidgetState extends State<SignInPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Last backup',
+                    context.l10n.syncLastBackup,
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   SizedBox(height: 8),

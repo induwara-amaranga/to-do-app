@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/components/brand_logo.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/providers/calendar_sync_provider.dart';
 import 'package:to_do_app/services/background_sync.dart';
 import 'package:to_do_app/services/local_calendar_service.dart';
@@ -36,10 +38,10 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
   ToDoDataBase get db => widget.db;
   bool _syncing = false;
 
-  static String _providerLabel(String p) => switch (p) {
-    'google' => 'Google Calendar',
-    'outlook' => 'Outlook Calendar',
-    _ => 'Device calendar',
+  static String _providerLabel(AppLocalizations l, String p) => switch (p) {
+    'google' => l.syncProviderGoogleCalendar,
+    'outlook' => l.syncProviderOutlookCalendar,
+    _ => l.syncProviderDeviceCalendar,
   };
 
   static BrandIcon _brand(String p) => switch (p) {
@@ -48,20 +50,20 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
     _ => BrandIcon.deviceCalendar,
   };
 
-  List<_Target> _targets() {
+  List<_Target> _targets(AppLocalizations l) {
     final out = <_Target>[];
     for (final p in const ['local', 'google', 'outlook']) {
       final cal = db.syncToCalendars[p];
       if (cal == null || cal == 'none' || cal.toString().isEmpty) continue;
-      out.add(_Target(p, p, _providerLabel(p), 'Two-way sync · ToDoList calendar'));
+      out.add(_Target(p, p, _providerLabel(l, p), l.syncStatusTwoWaySubtitle));
     }
     for (final c in db.oneWayCalendars) {
       out.add(_Target(
         c.linkKey,
         c.remote,
         c.name,
-        '${_providerLabel(c.remote)} · '
-            '${c.direction == OneWayDirection.up ? 'App → calendar' : 'Calendar → app'}',
+        '${_providerLabel(l, c.remote)} · '
+            '${c.direction == OneWayDirection.up ? l.syncOneWayUpTitle : l.syncOneWayDownTitle}',
       ));
     }
     return out;
@@ -74,14 +76,16 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
     if (!mounted) return;
     setState(() => _syncing = false);
     final messenger = ScaffoldMessenger.of(context);
+    final l = context.l10n;
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
       content: Text(report.ok
-          ? 'Synced. ${report.hubCreated + report.hubUpdated + report.hubDeleted} '
-              'changes in the app, ${report.created + report.updated + report.deleted} '
-              'in calendars.'
-          : 'Synced with ${report.errors.length} problem${report.errors.length == 1 ? '' : 's'}.'),
+          ? l.syncStatusSyncedSummary(
+              report.hubCreated + report.hubUpdated + report.hubDeleted,
+              report.created + report.updated + report.deleted,
+            )
+          : l.syncStatusSyncedWithProblems(report.errors.length)),
     ));
   }
 
@@ -97,8 +101,8 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
       if (kind == SyncProblemKind.missingPermission &&
           !await LocalCalendarService.requestCalendarPermission()) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Allow calendar access for this app in Android Settings.'),
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(context.l10n.syncStatusAllowCalendarAccess),
         ));
         return;
       }
@@ -112,23 +116,22 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
     );
   }
 
-  static String _ago(DateTime? at) {
-    if (at == null) return 'never';
+  static String _ago(AppLocalizations l, DateTime? at) {
+    if (at == null) return l.syncAgoNever;
     final d = DateTime.now().toUtc().difference(at.toUtc());
-    if (d.inMinutes < 1) return 'just now';
-    if (d.inHours < 1) return '${d.inMinutes} min ago';
-    if (d.inDays < 1) return '${d.inHours} h ago';
-    if (d.inDays < 7) return '${d.inDays} d ago';
-    final l = at.toLocal();
-    return '${l.day}/${l.month}/${l.year}';
+    if (d.inMinutes < 1) return l.syncAgoJustNow;
+    if (d.inHours < 1) return l.syncAgoMinutes(d.inMinutes);
+    if (d.inDays < 1) return l.syncAgoHours(d.inHours);
+    if (d.inDays < 7) return l.syncAgoDays(d.inDays);
+    return DateFormat.yMd().format(at.toLocal());
   }
 
-  static String _errorText(SyncStatus s) => switch (s.errorKind) {
-    'offline' => 'No internet connection',
-    'expiredSignIn' => 'Signed out. Sign in again',
-    'missingPermission' => 'Permission needed',
-    'cancelled' => 'Sign-in was cancelled',
-    _ => (s.errorDetail?.isNotEmpty ?? false) ? s.errorDetail! : 'Something went wrong',
+  static String _errorText(AppLocalizations l, SyncStatus s) => switch (s.errorKind) {
+    'offline' => l.syncProblemOfflineTitle,
+    'expiredSignIn' => l.syncStatusErrorSignedOut,
+    'missingPermission' => l.syncStatusErrorPermission,
+    'cancelled' => l.syncStatusErrorCancelled,
+    _ => (s.errorDetail?.isNotEmpty ?? false) ? s.errorDetail! : l.syncStatusErrorOther,
   };
 
   @override
@@ -137,7 +140,8 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
     final running = context.watch<CalendarSyncProvider>().isSyncing || _syncing;
     final colors = context.appColors;
     final cs = Theme.of(context).colorScheme;
-    final targets = _targets();
+    final l = context.l10n;
+    final targets = _targets(l);
     final statuses = db.syncStatuses;
     final conflicts = db.syncConflicts;
 
@@ -147,7 +151,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
         backgroundColor: cs.surface,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          'Sync status',
+          l.syncStatusTitle,
           style: TextStyle(
             fontFamily: 'Manrope',
             fontWeight: FontWeight.w800,
@@ -171,17 +175,16 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.sync),
-              label: Text(running ? 'Syncing…' : 'Sync now'),
+              label: Text(running ? l.syncSyncing : l.syncNow),
             ),
           ),
           const SizedBox(height: 20),
-          _Header('Calendars'),
+          _Header(l.syncStatusCalendars),
           if (targets.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'No calendars are synced. Turn on Calendar Sync or add a one-way '
-                'calendar in Settings.',
+                l.syncStatusNoCalendars,
                 style: TextStyle(color: colors.muted),
               ),
             ),
@@ -190,23 +193,22 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
               brand: _brand(t.provider),
               title: t.title,
               subtitle: t.subtitle,
-              lastOk: 'Last successful sync: ${_ago(statuses[t.key]?.lastOkAt)}',
+              lastOk: l.syncStatusLastOk(_ago(l, statuses[t.key]?.lastOkAt)),
               error: statuses[t.key]?.hasError == true
-                  ? '${_errorText(statuses[t.key]!)} · ${_ago(statuses[t.key]!.lastErrorAt)}'
+                  ? '${_errorText(l, statuses[t.key]!)} · ${_ago(l, statuses[t.key]!.lastErrorAt)}'
                   : null,
               onFix: statuses[t.key]?.hasError == true && !running
                   ? () => _fix(t, statuses[t.key]!)
                   : null,
             ),
           const SizedBox(height: 20),
-          _Header('Background sync'),
+          _Header(l.syncStatusBackgroundSync),
           SwitchListTile(
             key: const ValueKey('background_sync_toggle'),
             contentPadding: EdgeInsets.zero,
-            title: const Text('Sync while the app is closed'),
+            title: Text(l.syncStatusBackgroundTitle),
             subtitle: Text(
-              'About once an hour, when online. Sign-ins that need the app open '
-              'are retried when you open it.',
+              l.syncStatusBackgroundSubtitle,
               style: TextStyle(color: colors.muted, fontSize: 13),
             ),
             value: db.backgroundSync,
@@ -218,24 +220,23 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
           const SizedBox(height: 20),
           Row(
             children: [
-              Expanded(child: _Header('Conflicts')),
+              Expanded(child: _Header(l.syncStatusConflicts)),
               if (conflicts.isNotEmpty)
                 TextButton(
                   onPressed: () => setState(db.clearSyncConflicts),
-                  child: const Text('Clear'),
+                  child: Text(l.syncClear),
                 ),
             ],
           ),
           Text(
-            'When a task was changed in the app and in a calendar at the same '
-            'time, the newer change was kept. Check these if something looks wrong.',
+            l.syncStatusConflictsHelp,
             style: TextStyle(color: colors.muted, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 8),
           if (conflicts.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text('No conflicts.', style: TextStyle(color: colors.muted)),
+              child: Text(l.syncStatusNoConflicts, style: TextStyle(color: colors.muted)),
             ),
           for (final c in conflicts)
             ListTile(
@@ -243,7 +244,7 @@ class _SyncStatusPageState extends State<SyncStatusPage> {
               dense: true,
               leading: Icon(Icons.call_split_rounded, color: colors.accent),
               title: Text(c.text),
-              subtitle: Text(_ago(c.at)),
+              subtitle: Text(_ago(l, c.at)),
             ),
         ],
       ),
@@ -333,7 +334,7 @@ class _CalendarCard extends StatelessWidget {
                   ),
                 ),
                 if (onFix != null)
-                  FilledButton.tonal(onPressed: onFix, child: const Text('Fix')),
+                  FilledButton.tonal(onPressed: onFix, child: Text(context.l10n.syncFix)),
               ],
             ),
           ],

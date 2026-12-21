@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widgets, app shortcuts and the Quick Settings tile. -->
+<resources>
+    <string name="widget_today_label">இன்றைய பணிகள்</string>
+    <string name="widget_today_description">இன்றைய பணிகள். செயலியைத் திறக்காமலே அவற்றை முடித்ததாகக் குறிக்கவும்.</string>
+    <string name="widget_quick_add_label">விரைவுச் சேர்ப்பு</string>
+    <string name="widget_quick_add_description">ஒரே தட்டலில் பணியைச் சேர்க்கவும்.</string>
+    <string name="widget_add_task">பணியைச் சேர்</string>
+    <string name="shortcut_new_task">புதிய பணி</string>
+    <string name="shortcut_new_task_long">புதிய பணியைச் சேர்</string>
+    <string name="shortcut_today">இன்று</string>
+    <string name="shortcut_today_long">இன்றைய திட்டம்</string>
+    <string name="tile_quick_add">பணியைச் சேர்</string>
+</resources>

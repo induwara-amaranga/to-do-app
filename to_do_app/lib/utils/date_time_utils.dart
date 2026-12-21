@@ -12,8 +12,33 @@ class DateTimeUtilsHelper {
   // (DateTime is immutable, so sharing is safe) are memoised per input
   // string: stored due dates/times repeat heavily across tasks.
   static final Map<String, DateFormat> _formatters = {};
+
+  /// Storage and parsing: always English, whatever the app language, so
+  /// stored dates and times never change format.
   static DateFormat _fmt(String pattern) =>
-      _formatters.putIfAbsent(pattern, () => DateFormat(pattern));
+      _formatters.putIfAbsent(pattern, () => DateFormat(pattern, 'en_US'));
+
+  /// Display: month and day names in the app language ([Intl.defaultLocale],
+  /// set by AppStrings.use).
+  static final Map<String, DateFormat> _displayFormatters = {};
+  /// English follows the order chosen in Settings; other languages use
+  /// their own natural order for dates with month names (ja "12月21日").
+  static bool get _englishDisplay =>
+      (Intl.defaultLocale ?? 'en').toLowerCase().startsWith('en');
+
+  static final Map<String, DateFormat> _skeletons = {};
+  static DateFormat _skeleton(String name, DateFormat Function(String) make) {
+    final locale = Intl.defaultLocale ?? 'en_US';
+    return _skeletons.putIfAbsent('$locale|$name', () => make(locale));
+  }
+
+  static DateFormat _dfmt(String pattern) {
+    final locale = Intl.defaultLocale ?? 'en_US';
+    return _displayFormatters.putIfAbsent(
+      '$locale|$pattern',
+      () => DateFormat(pattern, locale),
+    );
+  }
 
   static const int _maxParseCacheSize = 4096;
   static final Map<String, DateTime> _parsedDates = {};
@@ -225,32 +250,41 @@ class DateTimeUtilsHelper {
   /// Numeric day/month/year order per [AppSettings.dateFormat], e.g. "5/1/2026".
   static String displayDateNumeric(DateTime? date, AppSettings settings) {
     if (date == null) return '';
-    return _fmt(_numericDatePattern(settings.dateFormat)).format(date);
+    return _dfmt(_numericDatePattern(settings.dateFormat)).format(date);
   }
 
   /// Named-month date honoring the day/month order of [AppSettings.dateFormat],
   /// e.g. "5 Jan, 2026" (d/m/y) vs "Jan 5, 2026" (m/d/y).
   static String displayDateFriendly(DateTime? date, AppSettings settings) {
     if (date == null) return '';
-    return _fmt(_friendlyDatePattern(settings.dateFormat)).format(date);
+    if (!_englishDisplay) {
+      return _skeleton('yMMMd', (l) => DateFormat.yMMMd(l)).format(date);
+    }
+    return _dfmt(_friendlyDatePattern(settings.dateFormat)).format(date);
   }
 
   /// Compact "MMM d" / "d MMM" (no year) for chips and other tight spaces.
   static String displayDayMonth(DateTime date, AppSettings settings) {
+    if (!_englishDisplay) {
+      return _skeleton('MMMd', (l) => DateFormat.MMMd(l)).format(date);
+    }
     final pattern = settings.dateFormat == 'm/d/y' ? 'MMM d' : 'd MMM';
-    return _fmt(pattern).format(date);
+    return _dfmt(pattern).format(date);
   }
 
   static String displayMonthYear(DateTime date, AppSettings settings) {
+    if (!_englishDisplay) {
+      return _skeleton('yMMMM', (l) => DateFormat.yMMMM(l)).format(date);
+    }
     final pattern = settings.dateFormat == 'y/m/d' ? 'yyyy MMMM' : 'MMMM yyyy';
-    return _fmt(pattern).format(date);
+    return _dfmt(pattern).format(date);
   }
 
   /// 12-hour ("h:mm a") or 24-hour ("HH:mm") per [AppSettings.timeFormat].
   static String displayTime(DateTime? time, AppSettings settings) {
     if (time == null) return '';
     final pattern = settings.timeFormat == '24 hour' ? 'HH:mm' : 'h:mm a';
-    return _fmt(pattern).format(time);
+    return _dfmt(pattern).format(time);
   }
 
   /// Maps the friendly labels shown in the Time Zone picker (Settings ›

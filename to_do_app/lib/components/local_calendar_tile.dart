@@ -2,6 +2,7 @@ import 'package:device_calendar/device_calendar.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/pages/local_calendar_sync_page.dart';
 import 'package:to_do_app/services/local_calendar_service.dart';
 
@@ -29,21 +30,19 @@ class _LocalCalendarTileState extends State<LocalCalendarTile> {
       context: context,
       builder:
           (_) => AlertDialog(
-            title: const Text('Calendar Access Blocked'),
-            content: const Text(
-              'Calendar access was denied. Please enable it in Settings to sync your tasks.',
-            ),
+            title: Text(context.l10n.syncCalendarAccessBlockedTitle),
+            content: Text(context.l10n.syncCalendarAccessBlockedBody),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Not Now'),
+                child: Text(context.l10n.syncNotNow),
               ),
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(context);
                   openAppSettings();
                 },
-                child: const Text('Open Settings'),
+                child: Text(context.l10n.syncOpenSettings),
               ),
             ],
           ),
@@ -68,18 +67,16 @@ class _LocalCalendarTileState extends State<LocalCalendarTile> {
           context: context,
           builder:
               (_) => AlertDialog(
-                title: const Text('Calendar Access Required'),
-                content: const Text(
-                  'To sync your tasks with your device calendar, the app needs calendar access.',
-                ),
+                title: Text(context.l10n.syncCalendarAccessRequiredTitle),
+                content: Text(context.l10n.syncCalendarAccessRequiredBody),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Not Now'),
+                    child: Text(context.l10n.syncNotNow),
                   ),
                   ElevatedButton(
                     onPressed: () => Navigator.pop(context, true),
-                    child: const Text('Grant Access'),
+                    child: Text(context.l10n.syncGrantAccess),
                   ),
                 ],
               ),
@@ -101,8 +98,8 @@ class _LocalCalendarTileState extends State<LocalCalendarTile> {
     final calendars = await LocalCalendarService.getCalendars();
     if (calendars.isEmpty && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No calendars found on this device.'),
+        SnackBar(
+          content: Text(context.l10n.syncNoCalendarsOnDevice),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -135,10 +132,8 @@ class _LocalCalendarTileState extends State<LocalCalendarTile> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              "Couldn't access the device calendar. Please try again.",
-            ),
+          SnackBar(
+            content: Text(context.l10n.syncDeviceCalendarAccessFailed),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -167,10 +162,8 @@ class _LocalCalendarTileState extends State<LocalCalendarTile> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              "Couldn't access the device calendar. Please try again.",
-            ),
+          SnackBar(
+            content: Text(context.l10n.syncDeviceCalendarAccessFailed),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -196,13 +189,13 @@ class _LocalCalendarTileState extends State<LocalCalendarTile> {
         widget.db.viewOnlyCalendars["local"]!.isNotEmpty;
 
     return SyncProviderCard(
-      name: "Device Calendar",
+      name: context.l10n.syncProviderDeviceCalendarTitle,
       brandIcon: BrandIcon.deviceCalendar,
       brandColor: _brandColor,
       connected: isSyncActive,
       loading: _isLoading,
-      status: isSyncActive ? "Connected" : "Not connected",
-      description: "Sync tasks with your device's built-in calendar app.",
+      status: isSyncActive ? context.l10n.syncConnected : context.l10n.syncNotConnected,
+      description: context.l10n.syncDeviceCardDescription,
       onToggle: (value) async {
         if (value) {
           await _handleEnableSync();

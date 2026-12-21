@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/deleted_task.dart';
 import 'package:to_do_app/providers/data_provider.dart';
 import 'package:to_do_app/services/app_startup.dart';
@@ -74,7 +75,8 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    _snack(restored == 1 ? 'Task restored.' : '$restored tasks restored.');
+    if (!mounted) return;
+    _snack(context.l10n.screensBinRestored(restored));
   }
 
   Future<bool> _confirm(String title, String body, String action) async {
@@ -88,7 +90,7 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
+                child: Text(ctx.l10n.cancel),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
@@ -107,10 +109,11 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
   }
 
   Future<void> _deleteForever(DeletedTask e) async {
+    final l = context.l10n;
     if (!await _confirm(
-      'Delete forever?',
-      '"${e.task.name}" will be removed for good. This cannot be undone.',
-      'Delete',
+      l.screensBinDeleteForeverTitle,
+      l.screensBinDeleteForeverBody(e.task.name),
+      l.screensBinDelete,
     )) {
       return;
     }
@@ -119,11 +122,11 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
   }
 
   Future<void> _emptyBin(int count) async {
+    final l = context.l10n;
     if (!await _confirm(
-      'Empty Recently deleted?',
-      '$count task${count == 1 ? '' : 's'} will be removed for good. '
-          'This cannot be undone.',
-      'Empty',
+      l.screensBinEmptyTitle,
+      l.screensBinEmptyBody(count),
+      l.screensBinEmpty,
     )) {
       return;
     }
@@ -131,13 +134,13 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
     if (mounted) setState(() {});
   }
 
-  static String _ago(DateTime at) {
+  static String _ago(AppLocalizations l, DateTime at) {
     final d = DateTime.now().toUtc().difference(at);
-    if (d.inMinutes < 1) return 'just now';
-    if (d.inHours < 1) return '${d.inMinutes} min ago';
-    if (d.inDays < 1) return '${d.inHours} h ago';
-    if (d.inDays == 1) return 'yesterday';
-    return '${d.inDays} days ago';
+    if (d.inMinutes < 1) return l.screensAgoJustNow;
+    if (d.inHours < 1) return l.screensAgoMinutes(d.inMinutes);
+    if (d.inDays < 1) return l.screensAgoHours(d.inHours);
+    if (d.inDays == 1) return l.screensAgoYesterday;
+    return l.screensAgoDays(d.inDays);
   }
 
   static int _daysLeft(DateTime at) {
@@ -150,7 +153,7 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
 
   String _dueText(DeletedTask e) {
     final due = RepeatSeries.dueUtc(e.task);
-    if (due == null) return 'No date';
+    if (due == null) return context.l10n.screensNoDate;
     final wall = RepeatSeries.toWall(due);
     final s = db.settings;
     final date = DateTimeUtilsHelper.displayDateFriendly(wall, s);
@@ -172,7 +175,7 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
         backgroundColor: cs.surface,
         surfaceTintColor: Colors.transparent,
         title: Text(
-          'Recently deleted',
+          context.l10n.recentlyDeleted,
           style: TextStyle(
             fontFamily: 'Manrope',
             fontWeight: FontWeight.w800,
@@ -190,9 +193,15 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                 if (v == 'empty') _emptyBin(items.length);
               },
               itemBuilder:
-                  (_) => const [
-                    PopupMenuItem(value: 'restore', child: Text('Restore all')),
-                    PopupMenuItem(value: 'empty', child: Text('Empty')),
+                  (_) => [
+                    PopupMenuItem(
+                      value: 'restore',
+                      child: Text(context.l10n.screensBinRestoreAll),
+                    ),
+                    PopupMenuItem(
+                      value: 'empty',
+                      child: Text(context.l10n.screensBinEmpty),
+                    ),
                   ],
             ),
         ],
@@ -212,7 +221,7 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Nothing here',
+                        context.l10n.screensBinNothingHere,
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
@@ -221,8 +230,7 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Tasks you delete, here or in a synced calendar, '
-                        'stay here for ${ToDoDataBase.binDays} days.',
+                        context.l10n.screensBinEmptyHint(ToDoDataBase.binDays),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: colors.muted),
                       ),
@@ -239,8 +247,9 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(
-                        'Tasks are removed for good after '
-                        '${ToDoDataBase.binDays} days.',
+                        context.l10n.screensBinRemovedAfter(
+                          ToDoDataBase.binDays,
+                        ),
                         style: TextStyle(color: colors.muted, fontSize: 13),
                       ),
                     );
@@ -284,8 +293,11 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${e.fromLabel} ${_ago(e.deletedAt)} · '
-                                '$left day${left == 1 ? '' : 's'} left',
+                                context.l10n.screensBinEntryMeta(
+                                  e.fromLabel,
+                                  _ago(context.l10n, e.deletedAt),
+                                  left,
+                                ),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: colors.muted,
@@ -297,11 +309,11 @@ class _RecentlyDeletedPageState extends State<RecentlyDeletedPage> {
                         TextButton(
                           key: ValueKey('restore_${e.task.id}'),
                           onPressed: _busy ? null : () => _restore([e]),
-                          child: const Text('Restore'),
+                          child: Text(context.l10n.screensBinRestore),
                         ),
                         IconButton(
                           key: ValueKey('forever_${e.task.id}'),
-                          tooltip: 'Delete forever',
+                          tooltip: context.l10n.screensBinDeleteForever,
                           onPressed: _busy ? null : () => _deleteForever(e),
                           icon: Icon(
                             Icons.delete_forever_outlined,

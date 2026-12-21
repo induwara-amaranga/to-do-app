@@ -5,25 +5,30 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:googleapis/calendar/v3.dart' show DetailedApiRequestError;
 import 'package:http/http.dart' as http;
 import 'package:msal_auth/msal_auth.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 
 /// The online services the app signs in to.
 enum SyncService { googleCalendar, googleDrive, outlookCalendar }
 
 extension SyncServiceInfo on SyncService {
-  String get label => switch (this) {
-    SyncService.googleCalendar => 'Google Calendar',
-    SyncService.googleDrive => 'Google Drive',
-    SyncService.outlookCalendar => 'Outlook Calendar',
+  /// The service's name in the app language.
+  String get label => labelIn(AppStrings.current);
+
+  String labelIn(AppLocalizations l) => switch (this) {
+    SyncService.googleCalendar => l.syncProviderGoogleCalendar,
+    SyncService.googleDrive => l.syncProviderGoogleDrive,
+    SyncService.outlookCalendar => l.syncProviderOutlookCalendar,
   };
 
   bool get isGoogle => this != SyncService.outlookCalendar;
 
   /// What the service needs the user to allow, in plain words.
-  String get permissionNeeded => switch (this) {
-    SyncService.googleCalendar =>
-      'see your calendars and add or change events in them',
-    SyncService.googleDrive => 'save and restore your backup file',
-    SyncService.outlookCalendar => 'read and change your calendar',
+  String get permissionNeeded => permissionNeededIn(AppStrings.current);
+
+  String permissionNeededIn(AppLocalizations l) => switch (this) {
+    SyncService.googleCalendar => l.syncPermissionGoogleCalendar,
+    SyncService.googleDrive => l.syncPermissionGoogleDrive,
+    SyncService.outlookCalendar => l.syncPermissionOutlookCalendar,
   };
 }
 

@@ -1,5 +1,8 @@
+import 'package:to_do_app/themes/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
+import 'package:to_do_app/l10n/l10n.dart';
+import 'package:to_do_app/models/types.dart';
 //import 'package:to_do_app/pages/filtered_tasks_page.dart';
 //import 'package:to_do_app/pages/saved_timetables_page.dart';
 
@@ -46,6 +49,7 @@ class _TaskFilterState extends State<TaskFilter> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return Dialog(
       child: Container(
         width: double.infinity,
@@ -53,9 +57,9 @@ class _TaskFilterState extends State<TaskFilter> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            const Text(
-              "Filter Tasks",
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            Text(
+              l.filterTasks,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
 
@@ -66,15 +70,15 @@ class _TaskFilterState extends State<TaskFilter> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      "Date:",
+                      l.taskListFilterDate,
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.primary,
+                        color: context.appColors.accent,
                       ),
                     ),
                     RadioListTile<String>(
-                      title: const Text("Selected dates"),
+                      title: Text(l.taskListFilterSelectedDates),
                       value: "Selected_dates",
                       groupValue: selectedFilter,
                       onChanged: (value) {
@@ -82,7 +86,7 @@ class _TaskFilterState extends State<TaskFilter> {
                       },
                     ),
                     RadioListTile<String>(
-                      title: const Text("Before"),
+                      title: Text(l.taskListFilterBefore),
                       value: "Before",
                       groupValue: selectedFilter,
                       onChanged: (value) {
@@ -90,7 +94,7 @@ class _TaskFilterState extends State<TaskFilter> {
                       },
                     ),
                     RadioListTile<String>(
-                      title: const Text("After"),
+                      title: Text(l.taskListFilterAfter),
                       value: "After",
                       groupValue: selectedFilter,
                       onChanged: (value) {
@@ -99,11 +103,11 @@ class _TaskFilterState extends State<TaskFilter> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      "Select dates:",
+                      l.taskListFilterSelectDates,
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.primary,
+                        color: context.appColors.accent,
                       ),
                     ),
                     SizedBox(
@@ -150,11 +154,11 @@ class _TaskFilterState extends State<TaskFilter> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      "Features:",
+                      l.taskListFilterFeatures,
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.primary,
+                        color: context.appColors.accent,
                       ),
                     ),
                     Wrap(
@@ -163,7 +167,9 @@ class _TaskFilterState extends State<TaskFilter> {
                           categoriesAndPriorities.where((e) => e != "None").map(
                             (category) {
                               return FilterChip(
-                                label: Text(category),
+                                label: Text(
+                                  TaskListLabels.filterOption(l, category),
+                                ),
                                 selected: selectedCategories.contains(category),
                                 onSelected: (bool selected) {
                                   setState(() {
@@ -189,7 +195,7 @@ class _TaskFilterState extends State<TaskFilter> {
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text("Cancel"),
+                  child: Text(l.cancel),
                 ),
                 ElevatedButton(
                   onPressed: () {
@@ -205,7 +211,7 @@ class _TaskFilterState extends State<TaskFilter> {
                     });
                     Navigator.pop(context); //doesnt close backend of dialog
                   },
-                  child: const Text("Apply"),
+                  child: Text(l.taskListFilterApply),
                 ),
               ],
             ),

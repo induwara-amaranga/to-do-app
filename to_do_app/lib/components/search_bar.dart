@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/providers/file_search_provider.dart';
 import 'package:to_do_app/providers/searching_provider.dart';
@@ -63,7 +64,7 @@ class _SearchBarState extends State<SearchBar> {
       child: TextField(
         style: const TextStyle(fontSize: 15),
         decoration: InputDecoration(
-          hintText: "Search...",
+          hintText: context.l10n.taskListSearchHint,
           hintStyle: TextStyle(fontSize: 15, color: context.appColors.muted),
           prefixIcon: Icon(
             Icons.search,

@@ -7,6 +7,7 @@ import 'package:to_do_app/models/settings.dart';
 import 'package:to_do_app/pages/settings_page.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import 'package:to_do_app/themes/app_theme.dart';
+import 'package:to_do_app/themes/dark_controls.dart';
 import 'package:to_do_app/themes/dark_mode.dart';
 import 'package:to_do_app/themes/light_mode.dart';
 import 'package:to_do_app/themes/theme_provider.dart';
@@ -70,7 +71,8 @@ void main() {
       final t = buildAppTheme(dark: true, accent: teal);
       expect(t.colorScheme.primary, darkMode.colorScheme.primary);
       expect(t.colorScheme.surface, darkMode.colorScheme.surface);
-      expect(t.extension<AppColors>()!.accent, teal);
+      // Lightened (same hue) so it reads on the dark background.
+      expect(t.extension<AppColors>()!.accent, readableOnDark(teal));
       expect(t.brightness, Brightness.dark);
     });
 
@@ -137,7 +139,8 @@ void main() {
       final p = ThemeProvider()..setAccent(teal);
       p.toggleTheme();
       expect(p.isDarkMode, isTrue);
-      expect(p.themeData.extension<AppColors>()!.accent, teal);
+      expect(p.accent, teal);
+      expect(p.themeData.extension<AppColors>()!.accent, readableOnDark(teal));
       p.toggleTheme();
       expect(p.isDarkMode, isFalse);
       expect(p.themeData.colorScheme.primary, teal);
@@ -147,7 +150,8 @@ void main() {
       final p = ThemeProvider()..toggleTheme();
       p.setAccent(purple);
       expect(p.isDarkMode, isTrue);
-      expect(p.themeData.extension<AppColors>()!.accent, purple);
+      expect(p.accent, purple);
+      expect(p.themeData.extension<AppColors>()!.accent, readableOnDark(purple));
     });
 
     test('going back to amber restores the original themes', () {

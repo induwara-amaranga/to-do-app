@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 
 class StatisticsTile extends StatelessWidget {
   final bool isPending;
@@ -30,7 +31,9 @@ class StatisticsTile extends StatelessWidget {
         children: [
           SizedBox(height: 10),
           Text(
-            isPending ? "Pending Tasks : $total" : "Missed Tasks : $total",
+            isPending
+                ? context.l10n.screensStatsPendingTotal(total)
+                : context.l10n.screensStatsMissedTotal(total),
             style: TextStyle(
               color: Theme.of(context).colorScheme.onSecondary,
               fontSize: 17,
@@ -42,9 +45,9 @@ class StatisticsTile extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                priorityBox("High", high),
-                priorityBox("Medium", medium),
-                priorityBox("Low", low),
+                priorityBox("High", context.l10n.priorityHigh, high),
+                priorityBox("Medium", context.l10n.priorityMedium, medium),
+                priorityBox("Low", context.l10n.priorityLow, low),
               ],
             ),
           ),
@@ -54,7 +57,7 @@ class StatisticsTile extends StatelessWidget {
     );
   }
 
-  Widget priorityBox(String priority, int count) {
+  Widget priorityBox(String priority, String label, int count) {
     return Container(
       width: 60,
       height: 60,
@@ -77,7 +80,7 @@ class StatisticsTile extends StatelessWidget {
                 ? Colors.yellow.shade300
                 : Colors.green.shade300,
       ),
-      child: Column(children: [Text(priority), Text(count.toString())]),
+      child: Column(children: [Text(label), Text(count.toString())]),
     );
   }
 }

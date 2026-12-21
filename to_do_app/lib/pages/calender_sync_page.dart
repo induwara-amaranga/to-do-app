@@ -4,6 +4,7 @@ import 'package:to_do_app/components/google_calendar_tile.dart';
 import 'package:to_do_app/components/local_calendar_tile.dart';
 import 'package:to_do_app/components/outlook_calendar_tile.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/providers/calendar_sync_provider.dart';
 
 import 'package:to_do_app/themes/app_colors.dart';
@@ -49,7 +50,7 @@ class _CalenderSyncPageState extends State<CalenderSyncPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Calendar Sync',
+          context.l10n.syncCalendarSyncTitle,
           style: TextStyle(
             fontFamily: 'Manrope',
             fontWeight: FontWeight.w800,
@@ -70,15 +71,15 @@ class _CalenderSyncPageState extends State<CalenderSyncPage> {
               children: [
                 Icon(Icons.sync, size: 26, color: context.appColors.accent),
                 const SizedBox(width: 10),
-                const Text(
-                  "Select sync method",
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                Text(
+                  context.l10n.syncSelectMethod,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
             const SizedBox(height: 16),
             Text(
-              "Connect your tasks to a calendar so they appear as events. You can enable multiple providers.",
+              context.l10n.syncCalendarSyncIntro,
               style: TextStyle(
                 color: context.appColors.muted,
                 fontSize: 14,

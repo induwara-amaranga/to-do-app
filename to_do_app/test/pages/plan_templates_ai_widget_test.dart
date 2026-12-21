@@ -197,7 +197,7 @@ void main() {
         if (calls == 1) throw Exception('offline');
         return ['Vacuum'];
       });
-      expect(find.textContaining("Couldn't get suggestions"), findsOneWidget);
+      expect(find.textContaining("Could not get suggestions"), findsOneWidget);
       await t.tap(find.text('Try again'));
       await t.pumpAndSettle();
       expect(find.text('Vacuum'), findsOneWidget);
@@ -291,7 +291,8 @@ void main() {
         ),
       ));
       await t.pumpAndSettle();
-      await t.tap(find.byIcon(Icons.more_vert).first);
+      // Long-pressing a task opens its actions (there is no ⋮ button).
+      await t.longPress(find.text('Pack bag').first);
       await t.pumpAndSettle();
       expect(find.text('Split into steps'), findsOneWidget);
       await t.tap(find.text('Save as template'));

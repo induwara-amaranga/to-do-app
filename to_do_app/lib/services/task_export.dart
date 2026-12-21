@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/sync/sync_models.dart';
@@ -254,7 +255,7 @@ class TaskExport {
             mimeType: format == ExportFormat.csv ? 'text/csv' : 'text/calendar',
           ),
         ],
-        subject: 'Tasks',
+        subject: AppStrings.current.navTasks,
       ),
     );
     return result;

@@ -1,3 +1,4 @@
+import 'package:to_do_app/themes/app_colors.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
@@ -59,7 +60,7 @@ class TileViewTimeTableTile extends StatelessWidget {
         child: Ink(
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.secondary,
-            border: Border.all(color: Theme.of(context).colorScheme.primary),
+            border: Border.all(color: context.appColors.accent),
             borderRadius: BorderRadius.circular(8),
           ),
           width: 190,

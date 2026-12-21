@@ -1,3 +1,5 @@
+import 'package:timezone/timezone.dart' as tz;
+import 'package:to_do_app/utils/task_days.dart';
 import 'dart:async';
 import 'package:to_do_app/components/sync_tile.dart';
 import 'package:to_do_app/models/calendar_event.dart';
@@ -7,6 +9,7 @@ import 'package:to_do_app/models/types.dart';
 import 'package:to_do_app/providers/calendar_sync_provider.dart';
 import 'package:to_do_app/providers/data_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:to_do_app/components/create_task_sheet.dart';
 import 'package:to_do_app/components/drawer.dart';
 import 'package:to_do_app/components/task_page_appbar.dart';
@@ -52,6 +55,13 @@ import 'package:uuid/uuid.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
 import 'package:to_do_app/components/calendar_events_header.dart';
+import 'package:to_do_app/components/pinned_notes_strip.dart';
+import 'package:to_do_app/services/clipboard_task.dart';
+import 'package:to_do_app/services/occurrence_list.dart';
+import 'package:to_do_app/pages/sticky_notes_page.dart';
+import 'package:home_widget/home_widget.dart';
+import 'package:to_do_app/l10n/l10n.dart';
+import 'package:to_do_app/services/widget_service.dart';
 
 class TaskPage extends StatefulWidget {
   final ToDoDataBase db;
@@ -120,14 +130,21 @@ class _TaskPageState extends State<TaskPage>
       pendingByPriority[t.priority] = (pendingByPriority[t.priority] ?? 0) + 1;
     }
 
+    final l = context.l10n;
     String label(String name) {
+      final String shown =
+          name == 'All'
+              ? l.tabAll
+              : db.categories.contains(name)
+              ? taskSheetCategoryLabel(l, name)
+              : TaskListLabels.priority(l, name);
       final int n =
           name == 'All'
               ? allPending
               : db.categories.contains(name)
               ? pendingByCategory[name] ?? 0
               : pendingByPriority[name] ?? 0;
-      return n > 0 ? '$name  $n' : name;
+      return n > 0 ? '$shown  $n' : shown;
     }
 
     return [for (final name in _tabNames()) Tab(text: label(name))];
@@ -146,7 +163,7 @@ class _TaskPageState extends State<TaskPage>
     db.saveHidingCategories();
     _tabController.dispose();
     _tabController = TabController(
-      length: _taskCategoryTabs().length,
+      length: _tabNames().length,
       vsync: this,
     );
     _uiRevision++;
@@ -185,7 +202,8 @@ class _TaskPageState extends State<TaskPage>
       {};
 
   Object _tabCacheKey() {
-    final n = DateTime.now();
+    // "Today" in the app's time zone (tz.local), not the phone's.
+    final n = TaskDays.today();
     return (
       db.dataRevision,
       _uiRevision,
@@ -194,6 +212,7 @@ class _TaskPageState extends State<TaskPage>
       query,
       showCompletedTasks,
       '${n.year}-${n.month}-${n.day}',
+      tz.local.name,
     );
   }
 
@@ -226,6 +245,18 @@ class _TaskPageState extends State<TaskPage>
       SyncEngine.requestSoon();
       return;
     }
+    if (value == false && task.completed && RepeatSeries.isRepeating(task)) {
+      // Reopening an ended series: its last occurrence is no longer done.
+      RepeatSeries.uncompleteOccurrence(
+        task,
+        RepeatSeries.toWall(RepeatSeries.dueUtc(task)!),
+      );
+      _tasksChanged();
+      await db.saveTaskAt(index);
+      await _rescheduleReminders(task);
+      SyncEngine.requestSoon();
+      return;
+    }
     if (value != null) {
       task.completedAt = value ? DateTime.now().toUtc().toString() : "none";
     }
@@ -233,6 +264,30 @@ class _TaskPageState extends State<TaskPage>
     _tasksChanged();
     // A toggle touches exactly one record — write only that one.
     await db.saveTaskAt(index);
+    SyncEngine.requestSoon();
+  }
+
+  /// Ticks or unticks one occurrence of a repeating task shown as its own
+  /// row (a missed, upcoming or done one).
+  Future<void> _toggleOccurrence(Occurrence occurrence, bool done) async {
+    final series = occurrence.series;
+    final index = db.toDoList.indexOf(series);
+    if (index < 0) return;
+    final before = '${series.dueDate} ${series.dueTime} ${series.completed}';
+    if (done) {
+      RepeatSeries.completeOccurrence(series, dayWall: occurrence.day);
+    } else {
+      RepeatSeries.uncompleteOccurrence(series, occurrence.day);
+      // Reopening a past day keeps the series due today or later.
+      RepeatSeries.catchUp(series);
+    }
+    _tasksChanged();
+    await db.saveTaskAt(index);
+    if (before != '${series.dueDate} ${series.dueTime} ${series.completed}') {
+      await _rescheduleReminders(series);
+    }
+    if (!mounted) return;
+    _tasksChanged();
     SyncEngine.requestSoon();
   }
 
@@ -269,9 +324,14 @@ class _TaskPageState extends State<TaskPage>
   /// Applies the repeat choice from the task sheet to [task]: an explicit
   /// rule ('rrule') or one of the simple repeat types. Returns true if the
   /// series itself changed (rule or date), so its anchor moves.
-  bool _applyRepeat(Task task, Map<String, dynamic> details, {required bool dateChanged}) {
+  bool _applyRepeat(
+    Task task,
+    Map<String, dynamic> details, {
+    required bool dateChanged,
+  }) {
     final custom = RRule.tryParse(details['rrule'] as String?);
-    final rule = custom ?? RRule.fromRepeatType(details['repeatType'] as String?);
+    final rule =
+        custom ?? RRule.fromRepeatType(details['repeatType'] as String?);
     final oldRule = RepeatSeries.ruleOf(task)?.toString();
     if (rule == null) {
       task.rrule = null;
@@ -282,7 +342,8 @@ class _TaskPageState extends State<TaskPage>
     }
     task.rrule = rule.toString();
     task.repeatType = rule.repeatType;
-    final changed = oldRule != rule.toString() || dateChanged || task.seriesStart == null;
+    final changed =
+        oldRule != rule.toString() || dateChanged || task.seriesStart == null;
     if (changed) {
       // The series now starts at the date shown in the sheet.
       final due = RepeatSeries.dueUtc(task);
@@ -352,17 +413,20 @@ class _TaskPageState extends State<TaskPage>
   // scheduled reminders — instead of recreating them.
   final Map<String, Task> _pendingDeletes = {};
 
-  void deleteTask(int index) async {
+  /// Deletes the task at [index]. For a repeating task, [day] is the
+  /// occurrence the user acted on (default: its current due one).
+  void deleteTask(int index, {DateTime? day}) async {
     if (index < 0 || index >= db.toDoList.length) return;
     final target = db.toDoList[index];
     if (RepeatSeries.isRepeating(target) && !target.completed) {
       final scope = await showRepeatScopeDialog(context, verb: 'Delete');
       if (scope == null || !mounted) return;
       if (scope == RepeatScope.thisOccurrence) {
-        RepeatSeries.skipOccurrence(target);
+        RepeatSeries.skipOccurrence(target, dayWall: day);
       } else if (scope == RepeatScope.thisAndFollowing) {
         final due = RepeatSeries.dueUtc(target);
-        if (due != null) RepeatSeries.endBefore(target, RepeatSeries.toWall(due));
+        final from = day ?? (due == null ? null : RepeatSeries.toWall(due));
+        if (from != null) RepeatSeries.endBefore(target, from);
       }
       if (scope != RepeatScope.all) {
         _tasksChanged();
@@ -395,10 +459,10 @@ class _TaskPageState extends State<TaskPage>
         await ScaffoldMessenger.of(context)
             .showSnackBar(
               SnackBar(
-                content: const Text("Task deleted"),
+                content: Text(context.l10n.taskDeleted),
                 behavior: SnackBarBehavior.floating,
                 action: SnackBarAction(
-                  label: "Undo",
+                  label: context.l10n.undo,
                   onPressed: () => _undoDelete(deletedTask, index),
                 ),
               ),
@@ -449,7 +513,10 @@ class _TaskPageState extends State<TaskPage>
       task.repeatType = taskDetails['repeatType'];
       task.reminderAmount = taskDetails['remainderAmount'];
       task.reminderType = taskDetails['remainderType'];
-      task.isStarred = taskDetails['isStarred'];
+      // The sheet and the Star action send it as "true"/"false".
+      task.isStarred =
+          taskDetails['isStarred'] == true ||
+          taskDetails['isStarred'] == "true";
       task.createdAt = taskDetails['createdAt'];
       final List<Map<String, dynamic>> subTaskMaps =
           (taskDetails['subTasks'] as List<Map<String, dynamic>>?) ?? [];
@@ -458,6 +525,10 @@ class _TaskPageState extends State<TaskPage>
       _applyRepeat(task, taskDetails, dateChanged: dateChanged);
     }
     _tasksChanged();
+    // Saved before anything that waits: the reminder step can ask for the
+    // notification permission and the calendar step goes online, and an
+    // edit was lost when the app closed during either.
+    await db.saveTaskAt(index);
     await NotificationService.cancelTaskReminders(db.toDoList[index]);
     if (taskDetails['remainderAmount'] >= 0 &&
         taskDetails['remainderType'] != "none" &&
@@ -474,7 +545,8 @@ class _TaskPageState extends State<TaskPage>
       );
     }
     await CordinateCalendars.addUpdateTaskToCalendars(db, db.toDoList[index]);
-    // An edit rewrites one record in place.
+    // Again, with the reminder ids scheduled above. An edit rewrites one
+    // record in place.
     await db.saveTaskAt(index);
   }
 
@@ -491,7 +563,7 @@ class _TaskPageState extends State<TaskPage>
 
     _remainderAmountController.text = "0";
     _tabController = TabController(
-      length: _taskCategoryTabs().length,
+      length: _tabNames().length,
       vsync: this,
     );
 
@@ -547,7 +619,210 @@ class _TaskPageState extends State<TaskPage>
           (_) => _completeFromNotification(pending),
         );
       }
+
+      // Home-screen widgets, app shortcuts and the Quick Settings tile open
+      // the app with a todoapp:// link: the one it started with, then any
+      // that arrive while it runs.
+      _linkSub = HomeWidget.launches(AppLink.parse).listen(
+        (link) => WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _handleLink(link),
+        ),
+        onError: (_) {}, // no widget support on this platform
+      );
     }
+  }
+
+  StreamSubscription<AppLink>? _linkSub;
+
+  /// Opens what a widget, shortcut or tile asked for, on top of the task list.
+  void _handleLink(AppLink link) {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    switch (link) {
+      case NewTaskLink():
+        _openCreateTaskSheet();
+      case TodayLink():
+        _openDailyPlan();
+      case NewNoteLink():
+        _openStickyNotes(createNew: true);
+      case AiAddLink():
+        _aiAddFromClipboard();
+      case OpenTaskLink(:final taskId):
+        final task = db.toDoList.where((t) => t.id == taskId).firstOrNull;
+        if (task != null) _openEditSheet(task);
+    }
+  }
+
+  /// The AI add widget: reads the copied text and adds it as a task, read
+  /// by AI (or by the local quick-add parser when AI can't be reached).
+  /// Android only lets the app read the clipboard while it is on screen,
+  /// which is why the widget opens the app instead of working unseen.
+  Future<void> _aiAddFromClipboard() async {
+    // Right after launch the window may not have focus yet, and Android
+    // returns nothing until it does: try a few times.
+    var text = '';
+    for (var attempt = 0; attempt < 4 && text.isEmpty; attempt++) {
+      if (attempt > 0) await Future.delayed(const Duration(milliseconds: 250));
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      text = data?.text?.trim() ?? '';
+    }
+    if (!mounted) return;
+    final l = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    if (text.isEmpty) {
+      messenger.showSnackBar(SnackBar(content: Text(l.aiAddNothingCopied)));
+      _openCreateTaskSheet();
+      return;
+    }
+    final preview = text.length > 40 ? '${text.substring(0, 40)}…' : text;
+    // clearSnackBars, not hideCurrentSnackBar: a message still on its way
+    // out (the last "Added") made the hide miss this one, which then stayed
+    // for its full minute.
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(minutes: 1),
+          content: Row(
+            children: [
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  l.aiAddWorking(preview.replaceAll('\n', ' ')),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    final result = await ClipboardTask.build(
+      text,
+      settings: db.settings,
+      categories: db.categories,
+    );
+    if (!mounted) return;
+    saveNewTask(result.details);
+    // saveNewTask appends the task before its first await.
+    final task = db.toDoList.isEmpty ? null : db.toDoList.last;
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 6),
+          content: Text(
+            result.usedAi
+                ? l.aiAddDone(result.name)
+                : l.aiAddDoneWithoutAi(result.name),
+          ),
+          action:
+              task == null
+                  ? null
+                  : SnackBarAction(
+                    label: l.edit,
+                    onPressed: () {
+                      if (mounted && db.toDoList.contains(task)) {
+                        _openEditSheet(task);
+                      }
+                    },
+                  ),
+        ),
+      );
+  }
+
+  /// The sticky notes page: on [noteId], on a new blank note, or on the
+  /// newest note.
+  void _openStickyNotes({String? noteId, bool createNew = false}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder:
+            (_) => StickyNotesPage(
+              db: db,
+              initialNoteId: noteId,
+              createNew: createNew,
+            ),
+      ),
+    );
+  }
+
+  /// The new-task sheet (the + button, the Quick add widget, shortcuts).
+  void _openCreateTaskSheet() {
+    showModalBottomSheet(
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      backgroundColor: Colors.transparent,
+      context: context,
+      builder:
+          (context) => CreateTaskSheet(
+            isStarred: _isStarred,
+            taskName: "",
+            taskNote: "",
+            initialSubtasks: [],
+            buttonText: context.l10n.addTaskButton,
+            onSave: (taskDetails) => saveNewTask(taskDetails),
+            repeatTypes: repeatTypes,
+            priorityTypes: priorityTypes,
+            remainderTypes: remainderTypes,
+            categoryTypes: db.categories,
+            initialCategory: db.settings.defaultCategory,
+            initialDueDate: DateTimeUtilsHelper.initialDueDateFromSetting(
+              db.settings.defaultDueDate,
+            ),
+            initialRemainderAmount: int.tryParse(db.settings.reminderTime) ?? 0,
+            initialRemainderType: db.settings.reminderTypeNormalized,
+            firstDayOfWeek: db.settings.firstDayOfWeek,
+            loadTemplates: () => db.taskTemplates,
+            onDeleteTemplate: db.removeTaskTemplate,
+          ),
+    );
+  }
+
+  /// [task]'s edit sheet, as its tile opens it (a task tapped in the widget).
+  void _openEditSheet(Task task) {
+    showModalBottomSheet(
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      backgroundColor: Colors.transparent,
+      context: context,
+      builder:
+          (context) => CreateTaskSheet(
+            isStarred: task.isStarred,
+            taskName: task.name,
+            taskNote: task.note ?? '',
+            initialSubtasks: task.subtasks.map((s) => s.toMap()).toList(),
+            buttonText: context.l10n.saveChanges,
+            initialCategory: task.category,
+            initialPriority: task.priority,
+            initialRepeatType: task.repeatType ?? 'none',
+            initialRrule: task.rrule,
+            initialRemainderAmount: task.reminderAmount,
+            initialRemainderType: task.reminderType ?? 'none',
+            initialDueDate: DateTimeUtilsHelper.parseDate(task.dueDate),
+            initialDueTime:
+                task.dueTime != null && task.dueTime != "00:00"
+                    ? DateTimeUtilsHelper.parseTime(task.dueTime!)
+                    : null,
+            onSave: (details) {
+              final i = db.toDoList.indexOf(task);
+              if (i >= 0) editTask(i, details);
+            },
+            repeatTypes: repeatTypes,
+            priorityTypes: priorityTypes,
+            remainderTypes: remainderTypes,
+            categoryTypes: db.categories,
+          ),
+    );
   }
 
   /// Done tapped on a reminder: completes the task (one occurrence, for a
@@ -564,7 +839,7 @@ class _TaskPageState extends State<TaskPage>
     }
     checkBoxChanged(true, index);
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text('"${task.name}" marked done')),
+      SnackBar(content: Text(context.l10n.taskMarkedDone(task.name))),
     );
   }
 
@@ -578,11 +853,9 @@ class _TaskPageState extends State<TaskPage>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text(
-          undo.length == 1 ? 'Moved 1 task to today' : 'Moved ${undo.length} tasks to today',
-        ),
+        content: Text(context.l10n.taskListMovedToToday(undo.length)),
         action: SnackBarAction(
-          label: 'Undo',
+          label: context.l10n.undo,
           onPressed: () async {
             final restored = await OverdueService.undo(db, undo);
             if (!mounted) return;
@@ -634,6 +907,7 @@ class _TaskPageState extends State<TaskPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _linkSub?.cancel();
     if (NotificationService.onMarkDone == _completeFromNotification) {
       NotificationService.onMarkDone = null;
     }
@@ -680,7 +954,7 @@ class _TaskPageState extends State<TaskPage>
           db.loadData();
           _tabController.dispose();
           _tabController = TabController(
-            length: _taskCategoryTabs().length,
+            length: _tabNames().length,
             vsync: this,
           );
           toDoList = db.toDoList;
@@ -719,8 +993,17 @@ class _TaskPageState extends State<TaskPage>
                   openDrawer: () => _scaffoldKey.currentState?.openDrawer(),
                   taskCategoryTabs: () => tabs,
                   tabController: _tabController,
+                  onNewNote: () => _openStickyNotes(createNew: true),
+                  onOpenNotes: _openStickyNotes,
                 );
               },
+            ),
+            // Pinned sticky notes; empty (no height) when none are pinned.
+            SliverToBoxAdapter(
+              child: PinnedNotesStrip(
+                db: db,
+                onOpen: (note) => _openStickyNotes(noteId: note.id),
+              ),
             ),
           ];
         },
@@ -782,51 +1065,16 @@ class _TaskPageState extends State<TaskPage>
             // Long press: a new task from a template, in one tap.
             onLongPress: _createFromTemplate,
             child: FloatingActionButton(
-            heroTag: "Add_Task",
-            tooltip: 'Add task',
-            onPressed:
-                () => showModalBottomSheet(
-                  isScrollControlled: true,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(20),
-                    ),
-                  ),
-                  backgroundColor: Colors.transparent,
-                  context: context,
-                  builder:
-                      (context) => CreateTaskSheet(
-                        isStarred: _isStarred,
-                        taskName: "",
-                        taskNote: "",
-                        initialSubtasks: [],
-                        buttonText: "Add Task",
-                        onSave: (taskDetails) => saveNewTask(taskDetails),
-                        repeatTypes: repeatTypes,
-                        priorityTypes: priorityTypes,
-                        remainderTypes: remainderTypes,
-                        categoryTypes: db.categories,
-                        initialCategory: db.settings.defaultCategory,
-                        initialDueDate:
-                            DateTimeUtilsHelper.initialDueDateFromSetting(
-                              db.settings.defaultDueDate,
-                            ),
-                        initialRemainderAmount:
-                            int.tryParse(db.settings.reminderTime) ?? 0,
-                        initialRemainderType:
-                            db.settings.reminderTypeNormalized,
-                        firstDayOfWeek: db.settings.firstDayOfWeek,
-                        loadTemplates: () => db.taskTemplates,
-                        onDeleteTemplate: db.removeTaskTemplate,
-                      ),
-                ),
-            backgroundColor: context.appColors.accent,
-            foregroundColor: context.appColors.onAccent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(30),
+              heroTag: "Add_Task",
+              tooltip: context.l10n.addTask,
+              onPressed: _openCreateTaskSheet,
+              backgroundColor: context.appColors.accent,
+              foregroundColor: context.appColors.onAccent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
+              ),
+              child: const Icon(Icons.add_rounded),
             ),
-            child: const Icon(Icons.add_rounded),
-          ),
           ),
           const SizedBox(height: 10),
           // AnimatedSwitcher hides the FAB cleanly during completion animation
@@ -847,8 +1095,8 @@ class _TaskPageState extends State<TaskPage>
                             heroTag: "Completed_Tasks",
                             tooltip:
                                 showCompletedTasks
-                                    ? 'Hide completed'
-                                    : 'Show completed',
+                                    ? context.l10n.taskListHideCompleted
+                                    : context.l10n.taskListShowCompleted,
                             onPressed:
                                 () => setState(
                                   () =>
@@ -881,21 +1129,25 @@ class _TaskPageState extends State<TaskPage>
         width: double.infinity,
         color: warningColor,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
-            SizedBox(width: 8),
+            const Icon(
+              Icons.warning_amber_rounded,
+              color: Colors.white,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Urgent tasks need attention — tap to review',
-                style: TextStyle(
+                context.l10n.taskListUrgentBanner,
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
                 ),
               ),
             ),
-            Icon(Icons.chevron_right, color: Colors.white, size: 18),
+            const Icon(Icons.chevron_right, color: Colors.white, size: 18),
           ],
         ),
       ),
@@ -903,32 +1155,41 @@ class _TaskPageState extends State<TaskPage>
   }
 
   Widget _buildSyncBar(CalendarSyncProvider sync) {
+    // The app's accent (Settings > Theme) on its soft tint, as the tabs and
+    // buttons use, instead of the Material default colours.
+    final colors = context.appColors;
     return Container(
-      color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.95),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      color: colors.accentSoft,
+      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
       child: Row(
         children: [
+          Icon(Icons.sync_rounded, size: 16, color: colors.accent),
+          const SizedBox(width: 6),
           Text(
-            'Syncing ${(sync.progress * 100).toStringAsFixed(0)}%',
+            context.l10n.taskListSyncing(
+              (sync.progress * 100).toStringAsFixed(0),
+            ),
             style: TextStyle(
               fontSize: 13,
-              color: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: 0.7),
+              fontWeight: FontWeight.w600,
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: LinearProgressIndicator(
               value: sync.progress,
-              minHeight: 4,
-              borderRadius: BorderRadius.circular(2),
+              minHeight: 5,
+              color: colors.accent,
+              backgroundColor: colors.accent.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(3),
             ),
           ),
           IconButton(
-            tooltip: 'Hide',
+            tooltip: context.l10n.hide,
             visualDensity: VisualDensity.compact,
             iconSize: 18,
+            color: Theme.of(context).colorScheme.onSurface,
             onPressed: sync.dismiss,
             icon: const Icon(Icons.close_rounded),
           ),
@@ -939,7 +1200,19 @@ class _TaskPageState extends State<TaskPage>
 
   // Formats stored group keys into human-readable labels
   String _formatGroupKey(String key) {
-    if (key.toLowerCase() == 'today') return 'Today';
+    final l = context.l10n;
+    switch (key.toLowerCase()) {
+      case 'today':
+        return l.today;
+      case 'upcoming':
+        return l.taskListUpcoming.toUpperCase();
+      case 'missed':
+        return l.taskListMissed.toUpperCase();
+      case 'past':
+        return l.taskListPast.toUpperCase();
+      case 'no date':
+        return l.taskListNoDate.toUpperCase();
+    }
     if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(key)) {
       final dt = DateTime.tryParse(key);
       if (dt != null) {
@@ -957,7 +1230,7 @@ class _TaskPageState extends State<TaskPage>
   }
 
   String _formatDueDate(String? date, String? time) {
-    if (date == null || date.isEmpty) return 'No date';
+    if (date == null || date.isEmpty) return context.l10n.taskListNoDate;
     final dt = DateTime.tryParse('$date ${time ?? ""}');
     if (dt == null) return date;
     return '${DateTimeUtilsHelper.displayDateFriendly(dt, db.settings)} '
@@ -1016,9 +1289,19 @@ class _TaskPageState extends State<TaskPage>
         source = const [];
       }
 
-      List<Task> tasksOfThisTab =
-          source.where((t) => t.completed == showCompletedTasks).toList();
-      tasksOfThisTab = SearchTasks.searchByQuery(query, tasksOfThisTab);
+      List<Task> tasksOfThisTab;
+      if (grouping == GroupingMode.Default) {
+        // Repeating tasks show their nearest occurrences in missed /
+        // today / upcoming (or their done ones in the completed view).
+        tasksOfThisTab = OccurrenceList.expand(
+          SearchTasks.searchByQuery(query, source.toList()),
+          completed: showCompletedTasks,
+        );
+      } else {
+        tasksOfThisTab =
+            source.where((t) => t.completed == showCompletedTasks).toList();
+        tasksOfThisTab = SearchTasks.searchByQuery(query, tasksOfThisTab);
+      }
       tasksOfThisTab = SortTasksService.sortTasksByMode(
         tasksOfThisTab,
         sorting,
@@ -1048,23 +1331,21 @@ class _TaskPageState extends State<TaskPage>
             ),
             const SizedBox(height: 16),
             Text(
-              showCompletedTasks ? 'No completed tasks' : 'No tasks here',
+              showCompletedTasks
+                  ? context.l10n.taskListNoCompletedTasks
+                  : context.l10n.taskListEmpty,
               style: TextStyle(
                 fontSize: 16,
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.4),
+                color: context.appColors.muted,
               ),
             ),
             if (!showCompletedTasks) ...[
               const SizedBox(height: 6),
               Text(
-                'Tap + to add one',
+                context.l10n.taskListEmptyHint,
                 style: TextStyle(
                   fontSize: 13,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.25),
+                  color: context.appColors.muted,
                 ),
               ),
             ],
@@ -1143,9 +1424,7 @@ class _TaskPageState extends State<TaskPage>
                           onPressed: () => _moveOverdueToToday(tasks),
                           icon: const Icon(Icons.today_outlined, size: 18),
                           label: Text(
-                            overdueCount == 1
-                                ? 'Move to today'
-                                : 'Move $overdueCount to today',
+                            context.l10n.taskListMoveToToday(overdueCount),
                           ),
                           style: TextButton.styleFrom(
                             foregroundColor: context.appColors.accent,
@@ -1167,7 +1446,7 @@ class _TaskPageState extends State<TaskPage>
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                 sliver: SliverToBoxAdapter(
                   child: Text(
-                    tasks.length == 1 ? '1 task' : '${tasks.length} tasks',
+                    context.l10n.taskListTaskCount(tasks.length),
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: context.appColors.accent,
@@ -1176,14 +1455,21 @@ class _TaskPageState extends State<TaskPage>
                 ),
               ),
               if (tasks.isEmpty)
-                const SliverToBoxAdapter(
+                SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.all(16.0),
+                    padding: const EdgeInsets.all(16.0),
                     child: Column(
                       children: [
-                        Icon(Icons.task_alt, color: Colors.grey, size: 28),
-                        SizedBox(height: 6),
-                        Text("No tasks", style: TextStyle(color: Colors.grey)),
+                        const Icon(
+                          Icons.task_alt,
+                          color: Colors.grey,
+                          size: 28,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          context.l10n.noTasks,
+                          style: const TextStyle(color: Colors.grey),
+                        ),
                       ],
                     ),
                   ),
@@ -1202,8 +1488,15 @@ class _TaskPageState extends State<TaskPage>
                         ),
                     onReorder: (oldIndex, newIndex) {
                       if (newIndex > oldIndex) newIndex -= 1;
-                      final int from = db.toDoList.indexOf(tasks[oldIndex]);
-                      final int to = db.toDoList.indexOf(tasks[newIndex]);
+                      Task seriesOf(Task t) =>
+                          OccurrenceList.of(t)?.series ?? t;
+                      final int from = db.toDoList.indexOf(
+                        seriesOf(tasks[oldIndex]),
+                      );
+                      final int to = db.toDoList.indexOf(
+                        seriesOf(tasks[newIndex]),
+                      );
+                      if (from < 0 || to < 0 || from == to) return;
                       // One record is rewritten: the moved task gets an
                       // order between its new neighbours.
                       db.moveTask(from, to);
@@ -1239,14 +1532,18 @@ class _TaskPageState extends State<TaskPage>
   }
 
   Widget _buildTaskTile(Task task) {
+    // A row for one occurrence of a repeating task: edits go to its series,
+    // ticking and deleting act on that occurrence only.
+    final occurrence = OccurrenceList.of(task);
+    final series = occurrence?.series ?? task;
     return TaskTile(
       source: task.source,
       disableCompleted: () {
         _isDuringAnimation.value = !_isDuringAnimation.value;
       },
       initialSubtasks: task.subtasks.map((s) => s.toMap()).toList(),
-      index: _indexOfTask[task] ?? db.toDoList.indexOf(task),
-      isStarred: task.isStarred,
+      index: _indexOfTask[series] ?? db.toDoList.indexOf(series),
+      isStarred: series.isStarred,
       taskName: task.name,
       taskCompleted: task.completed,
       taskNote: task.note ?? '',
@@ -1258,12 +1555,30 @@ class _TaskPageState extends State<TaskPage>
       taskCategory: task.category,
       taskPriority: task.priority,
       repeatType: task.repeatType ?? 'none',
-      repeatInfo: RepeatInfo.of(task),
+      editDueDate:
+          occurrence == null
+              ? null
+              : DateTimeUtilsHelper.parseDate(series.dueDate),
+      editDueTime:
+          occurrence == null || series.dueTime == "00:00"
+              ? null
+              : DateTimeUtilsHelper.parseTime(series.dueTime!),
+      repeatInfo:
+          occurrence == null
+              ? RepeatInfo.of(task)
+              : RepeatInfo.summaryOf(series),
       rrule: task.rrule,
       remainderAmount: task.reminderAmount,
       remainderType: task.reminderType ?? 'none',
-      onChanged: (index, value) => checkBoxChanged(value, index),
-      deleteFunction: (context) => deleteTask(db.toDoList.indexOf(task)),
+      onChanged:
+          occurrence == null
+              ? (index, value) => checkBoxChanged(value, index)
+              : (_, value) => _toggleOccurrence(occurrence, value == true),
+      deleteFunction:
+          (context) => deleteTask(
+            db.toDoList.indexOf(series),
+            day: occurrence?.day,
+          ),
       onEdit: (index, taskDetails) => editTask(index, taskDetails),
       repeatTypes: repeatTypes,
       priorityTypes: priorityTypes,
@@ -1272,8 +1587,8 @@ class _TaskPageState extends State<TaskPage>
       playCompletionTone: db.settings.completionTone,
       playCompletionAnimation: db.settings.completionAnimation,
       settings: db.settings,
-      onSplitIntoSteps: () => _splitIntoSteps(task),
-      onSaveAsTemplate: () => _saveAsTemplate(task),
+      onSplitIntoSteps: () => _splitIntoSteps(series),
+      onSaveAsTemplate: () => _saveAsTemplate(series),
     );
   }
 
@@ -1290,9 +1605,7 @@ class _TaskPageState extends State<TaskPage>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text(
-          'Saved template "${template.label}". Long-press + to use it.',
-        ),
+        content: Text(context.l10n.taskListTemplateSaved(template.label)),
       ),
     );
   }
@@ -1304,11 +1617,13 @@ class _TaskPageState extends State<TaskPage>
       context,
       load: () => db.taskTemplates,
       onDelete: db.removeTaskTemplate,
-      title: 'New task from template',
+      title: context.l10n.newTaskFromTemplate,
     );
     if (t == null || !mounted) return;
     final day =
-        DateTimeUtilsHelper.initialDueDateFromSetting(db.settings.defaultDueDate) ??
+        DateTimeUtilsHelper.initialDueDateFromSetting(
+          db.settings.defaultDueDate,
+        ) ??
         DateTime.now();
     final utc = DateTimeUtilsHelper.toUtcUsingLocal(
       DateTime(day.year, day.month, day.day, 23, 59),
@@ -1322,7 +1637,7 @@ class _TaskPageState extends State<TaskPage>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text('Added "${t.taskName}" from template'),
+        content: Text(context.l10n.addedFromTemplate(t.taskName)),
       ),
     );
   }
@@ -1335,7 +1650,10 @@ class _TaskPageState extends State<TaskPage>
       load: () => AiBreakdown.suggestSteps(task),
     );
     if (picked == null || picked.isEmpty || !mounted) return;
-    task.subtasks = [...task.subtasks, for (final n in picked) SubTask(name: n)];
+    task.subtasks = [
+      ...task.subtasks,
+      for (final n in picked) SubTask(name: n),
+    ];
     final i = db.toDoList.indexOf(task);
     if (i >= 0) await db.saveTaskAt(i);
     if (!mounted) return;
@@ -1343,9 +1661,7 @@ class _TaskPageState extends State<TaskPage>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text(
-          picked.length == 1 ? 'Added 1 step' : 'Added ${picked.length} steps',
-        ),
+        content: Text(context.l10n.taskListStepsAdded(picked.length)),
       ),
     );
   }
@@ -1405,7 +1721,7 @@ class _TaskPageState extends State<TaskPage>
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Text(
-                        "No calendar events today",
+                        context.l10n.taskListNoCalendarEventsToday,
                         style: TextStyle(
                           fontSize: 14,
                           color: context.appColors.muted,
@@ -1545,10 +1861,13 @@ class _TaskPageState extends State<TaskPage>
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Center(
+                Center(
                   child: Text(
-                    'Pending Priority Tasks',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
+                    context.l10n.taskListPendingPriorityTasks,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 20,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -1569,7 +1888,7 @@ class _TaskPageState extends State<TaskPage>
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
-                              'High Priority',
+                              context.l10n.taskListHighPriority,
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 color: cs.error,
@@ -1599,7 +1918,9 @@ class _TaskPageState extends State<TaskPage>
                                 ),
                                 // Fix: formatted date instead of raw string
                                 subtitle: Text(
-                                  'Due: ${_formatDueDate(task.dueDate, task.dueTime)}',
+                                  context.l10n.taskListDue(
+                                    _formatDueDate(task.dueDate, task.dueTime),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1619,9 +1940,9 @@ class _TaskPageState extends State<TaskPage>
                               ).withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Text(
-                              'Medium Priority',
-                              style: TextStyle(
+                            child: Text(
+                              context.l10n.taskListMediumPriority,
+                              style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 color: Color(0xFFFFB300),
                                 fontSize: 16,
@@ -1650,7 +1971,9 @@ class _TaskPageState extends State<TaskPage>
                                   ),
                                 ),
                                 subtitle: Text(
-                                  'Due: ${_formatDueDate(task.dueDate, task.dueTime)}',
+                                  context.l10n.taskListDue(
+                                    _formatDueDate(task.dueDate, task.dueTime),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1676,7 +1999,7 @@ class _TaskPageState extends State<TaskPage>
                     ),
                     onPressed: () => Navigator.of(context).pop(),
                     child: Text(
-                      'OK',
+                      MaterialLocalizations.of(context).okButtonLabel,
                       style: TextStyle(
                         fontSize: 16,
                         color: context.appColors.onAccent,
@@ -1722,7 +2045,8 @@ class _TaskPageState extends State<TaskPage>
     }
     if (clearedAny && mounted) _tasksChanged();
 
-    final anyLinked = localCalendarId != "none" ||
+    final anyLinked =
+        localCalendarId != "none" ||
         outlookCalendarId != "none" ||
         googleCalendarId != "none" ||
         db.viewOnlyCalendars.values.any((v) => v.isNotEmpty) ||
@@ -1731,7 +2055,9 @@ class _TaskPageState extends State<TaskPage>
 
     final problems = <SyncProblem>[];
     // Error keys are provider keys, or one-way keys like "up:google:<id>".
-    SyncService? serviceOf(String key) => switch (OneWayCalendar.providerOf(key)) {
+    SyncService? serviceOf(String key) => switch (OneWayCalendar.providerOf(
+      key,
+    )) {
       'google' => SyncService.googleCalendar,
       'outlook' => SyncService.outlookCalendar,
       _ => null,
@@ -1750,9 +2076,11 @@ class _TaskPageState extends State<TaskPage>
     //    separate lists and boxes, so they run together.
     final failed = report.errors.keys.toSet();
     final jobs = <(SyncService?, Future<void> Function())>[
-      if (db.viewOnlyCalendars["local"]!.isNotEmpty || db.localCalTasks.isNotEmpty)
+      if (db.viewOnlyCalendars["local"]!.isNotEmpty ||
+          db.localCalTasks.isNotEmpty)
         (null, () => LocalCalendarService.refreshViewOnlyCalendars(db)),
-      if ((db.viewOnlyCalendars["outlook"]!.isNotEmpty || db.outlookCalTasks.isNotEmpty) &&
+      if ((db.viewOnlyCalendars["outlook"]!.isNotEmpty ||
+              db.outlookCalTasks.isNotEmpty) &&
           !failed.contains('outlook'))
         (
           SyncService.outlookCalendar,
@@ -1761,7 +2089,8 @@ class _TaskPageState extends State<TaskPage>
             await OutlookCalendarService.refreshViewOnlyCalendars(db);
           },
         ),
-      if ((db.viewOnlyCalendars["google"]!.isNotEmpty || db.googleCalTasks.isNotEmpty) &&
+      if ((db.viewOnlyCalendars["google"]!.isNotEmpty ||
+              db.googleCalTasks.isNotEmpty) &&
           !failed.contains('google'))
         (
           SyncService.googleCalendar,
@@ -1803,8 +2132,8 @@ class _TaskPageState extends State<TaskPage>
     messenger.hideCurrentSnackBar();
     if (problems.isEmpty) {
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text("Calendar synced successfully"),
+        SnackBar(
+          content: Text(context.l10n.calendarSynced),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1815,14 +2144,16 @@ class _TaskPageState extends State<TaskPage>
       (p) => p.kind != SyncProblemKind.offline,
       orElse: () => problems.first,
     );
+    final l = context.l10n;
     final text = switch (first.kind) {
-      SyncProblemKind.offline =>
-        "You're offline. Showing saved calendar events.",
-      SyncProblemKind.missingPermission =>
-        "${first.service.label} needs permission. Tap Fix to allow it.",
-      SyncProblemKind.expiredSignIn =>
-        "${first.service.label} sign-in expired. Tap Fix to sign in again.",
-      _ => "${first.service.label} could not sync. Tap Fix for details.",
+      SyncProblemKind.offline => l.taskListSyncOffline,
+      SyncProblemKind.missingPermission => l.taskListSyncNeedsPermission(
+        first.service.label,
+      ),
+      SyncProblemKind.expiredSignIn => l.taskListSyncSignInExpired(
+        first.service.label,
+      ),
+      _ => l.taskListSyncFailed(first.service.label),
     };
     messenger.showSnackBar(
       SnackBar(
@@ -1830,7 +2161,10 @@ class _TaskPageState extends State<TaskPage>
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 8),
         action: SnackBarAction(
-          label: first.kind == SyncProblemKind.offline ? "Retry" : "Fix",
+          label:
+              first.kind == SyncProblemKind.offline
+                  ? l.taskListRetry
+                  : l.taskListFix,
           onPressed: () {
             if (!mounted) return;
             showSyncProblem(context, first, onRetry: importViewOnly);
@@ -1863,8 +2197,9 @@ class _TemplateNameDialogState extends State<_TemplateNameDialog> {
   @override
   Widget build(BuildContext context) {
     final steps = widget.task.subtasks.length;
+    final l = context.l10n;
     return AlertDialog(
-      title: const Text('Save as template'),
+      title: Text(l.saveAsTemplate),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1873,23 +2208,25 @@ class _TemplateNameDialogState extends State<_TemplateNameDialog> {
             key: const ValueKey('template_name'),
             controller: _controller,
             autofocus: true,
-            decoration: const InputDecoration(labelText: 'Template name'),
+            decoration: InputDecoration(labelText: l.templateName),
           ),
           const SizedBox(height: 8),
           Text(
             steps == 0
-                ? 'Keeps the name, note, category, priority, reminder and repeat.'
-                : 'Keeps the name, note, $steps step${steps == 1 ? '' : 's'}, '
-                    'category, priority, reminder and repeat.',
+                ? l.taskListTemplateKeeps
+                : l.taskListTemplateKeepsSteps(steps),
             style: const TextStyle(fontSize: 13),
           ),
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _controller.text),
-          child: const Text('Save'),
+          child: Text(l.save),
         ),
       ],
     );
