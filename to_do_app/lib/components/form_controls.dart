@@ -75,11 +75,15 @@ class DropChip extends StatelessWidget {
   final String value;
   final List<String> options;
   final ValueChanged<String> onChanged;
+
+  /// Text shown for an option; the option itself stays the stored value.
+  final String Function(String)? labelOf;
   const DropChip({
     super.key,
     required this.value,
     required this.options,
     required this.onChanged,
+    this.labelOf,
   });
 
   @override
@@ -92,7 +96,7 @@ class DropChip extends StatelessWidget {
       itemBuilder:
           (_) => [
             for (final o in options)
-              PopupMenuItem<String>(value: o, child: Text(o)),
+              PopupMenuItem<String>(value: o, child: Text(labelOf?.call(o) ?? o)),
           ],
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
@@ -104,7 +108,7 @@ class DropChip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              value,
+              labelOf?.call(value) ?? value,
               style: TextStyle(
                 fontSize: 15,
                 color: Theme.of(context).colorScheme.onSurface,

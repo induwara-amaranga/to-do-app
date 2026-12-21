@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
 /// Tappable "Calendar Events (n)" heading with a chevron, used by the pages
@@ -27,7 +28,9 @@ class CalendarEventsHeader extends StatelessWidget {
         child: Row(
           children: [
             Text(
-              count > 0 ? 'Calendar Events ($count)' : 'Calendar Events',
+              count > 0
+                  ? context.l10n.taskListCalendarEventsCount(count)
+                  : context.l10n.taskListCalendarEvents,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: context.appColors.accent,

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/sync/recurrence.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
@@ -84,12 +86,14 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final unit = switch (_freq) {
-      Freq.daily => _interval == 1 ? 'day' : 'days',
-      Freq.weekly => _interval == 1 ? 'week' : 'weeks',
-      Freq.monthly => _interval == 1 ? 'month' : 'months',
-      Freq.yearly => _interval == 1 ? 'year' : 'years',
+    final l = context.l10n;
+    String every(Freq f) => switch (f) {
+      Freq.daily => l.taskEditRuleEveryNDays(_interval),
+      Freq.weekly => l.taskEditEveryNWeeks(_interval),
+      Freq.monthly => l.taskEditEveryNMonths(_interval),
+      Freq.yearly => l.taskEditEveryNYears(_interval),
     };
+    final english = Intl.getCurrentLocale().startsWith('en');
     final preview = _rule.occurrences(widget.start).take(5).toList();
     final nth = _startNth;
 
@@ -105,39 +109,34 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Custom repeat', style: Theme.of(context).textTheme.titleLarge),
+            Text(l.taskEditCustomRepeat, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
             Row(
               children: [
-                const Text('Every'),
+                // "Every 2 weeks": the number is set with − and +.
+                Flexible(
+                  child: DropdownButton<Freq>(
+                    value: _freq,
+                    isExpanded: true,
+                    underline: const SizedBox(),
+                    items: [
+                      for (final f in Freq.values)
+                        DropdownMenuItem(value: f, child: Text(every(f))),
+                    ],
+                    onChanged: (f) => setState(() => _freq = f!),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 IconButton(
+                  tooltip: l.taskEditFewer,
                   icon: const Icon(Icons.remove_circle_outline),
                   onPressed: _interval > 1 ? () => setState(() => _interval--) : null,
                 ),
-                Text('$_interval', style: const TextStyle(fontSize: 18)),
                 IconButton(
+                  tooltip: l.taskEditMore,
                   icon: const Icon(Icons.add_circle_outline),
                   onPressed: _interval < 99 ? () => setState(() => _interval++) : null,
                 ),
-                const SizedBox(width: 8),
-                DropdownButton<Freq>(
-                  value: _freq,
-                  underline: const SizedBox(),
-                  items: [
-                    for (final f in Freq.values)
-                      DropdownMenuItem(
-                        value: f,
-                        child: Text(switch (f) {
-                          Freq.daily => 'day',
-                          Freq.weekly => 'week',
-                          Freq.monthly => 'month',
-                          Freq.yearly => 'year',
-                        }),
-                      ),
-                  ],
-                  onChanged: (f) => setState(() => _freq = f!),
-                ),
-                Text(_interval == 1 ? '' : ' ($unit)'),
               ],
             ),
             if (_freq == Freq.weekly) ...[
@@ -147,7 +146,11 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
                 children: [
                   for (var d = 1; d <= 7; d++)
                     FilterChip(
-                      label: Text(weekdayShort[d - 1].substring(0, 2)),
+                      label: Text(
+                        english
+                            ? weekdayName(d).substring(0, 2)
+                            : weekdayName(d),
+                      ),
                       selected: _days.contains(d),
                       onSelected:
                           (on) => setState(() {
@@ -166,7 +169,7 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
                 contentPadding: EdgeInsets.zero,
                 value: false,
                 groupValue: _monthByWeekday,
-                title: Text('On day ${widget.start.day}'),
+                title: Text(l.taskEditOnDay(widget.start.day)),
                 onChanged: (v) => setState(() => _monthByWeekday = v!),
               ),
               RadioListTile<bool>(
@@ -174,19 +177,21 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
                 value: true,
                 groupValue: _monthByWeekday,
                 title: Text(
-                  'On the ${nth.ordinal == -1 ? 'last' : ordinalWord(nth.ordinal!)} '
-                  '${weekdayShort[nth.weekday - 1]}',
+                  l.taskEditOnNthWeekday(
+                    ordinalLabel(nth.ordinal!, l),
+                    weekdayName(nth.weekday),
+                  ),
                 ),
                 onChanged: (v) => setState(() => _monthByWeekday = v!),
               ),
             ],
             const Divider(height: 24),
-            const Text('Ends'),
+            Text(l.taskEditEnds),
             RadioListTile<_End>(
               contentPadding: EdgeInsets.zero,
               value: _End.never,
               groupValue: _end,
-              title: const Text('Never'),
+              title: Text(l.taskEditNever),
               onChanged: (v) => setState(() => _end = v!),
             ),
             RadioListTile<_End>(
@@ -195,8 +200,10 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
               groupValue: _end,
               title: Text(
                 _until == null
-                    ? 'On a date'
-                    : 'On ${_until!.day} ${monthShort[_until!.month - 1]} ${_until!.year}',
+                    ? l.taskEditOnADate
+                    : l.taskEditOnDate(
+                      localizedDate(_until!, 'd MMM y', DateFormat.yMMMd),
+                    ),
               ),
               onChanged: (v) async {
                 final picked = await showDatePicker(
@@ -219,8 +226,9 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
               groupValue: _end,
               title: Row(
                 children: [
-                  const Text('After '),
+                  Flexible(child: Text(l.taskEditAfterCount(_count))),
                   IconButton(
+                    tooltip: l.taskEditFewer,
                     icon: const Icon(Icons.remove, size: 18),
                     onPressed:
                         _count > 1
@@ -230,8 +238,8 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
                             })
                             : null,
                   ),
-                  Text('$_count'),
                   IconButton(
+                    tooltip: l.taskEditMore,
                     icon: const Icon(Icons.add, size: 18),
                     onPressed:
                         () => setState(() {
@@ -239,19 +247,22 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
                           _end = _End.after;
                         }),
                   ),
-                  const Text(' times'),
                 ],
               ),
               onChanged: (v) => setState(() => _end = v!),
             ),
             const Divider(height: 24),
             Text(
-              _rule.describe(widget.start),
+              _rule.describe(widget.start, l),
               style: TextStyle(color: colors.accent, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             Text(
-              'Next: ${preview.map((d) => '${weekdayShort[d.weekday - 1]} ${d.day} ${monthShort[d.month - 1]}').join(' · ')}',
+              l.taskEditNextDates(
+                preview
+                    .map((d) => localizedDate(d, 'EEE d MMM', DateFormat.MMMEd))
+                    .join(' · '),
+              ),
               style: TextStyle(color: colors.muted, fontSize: 12.5),
             ),
             const SizedBox(height: 16),
@@ -260,12 +271,12 @@ class _RepeatRuleSheetState extends State<RepeatRuleSheet> {
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
+                  child: Text(l.cancel),
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
                   onPressed: () => Navigator.pop(context, _rule.toString()),
-                  child: const Text('Done'),
+                  child: Text(l.taskEditDone),
                 ),
               ],
             ),

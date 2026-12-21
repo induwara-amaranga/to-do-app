@@ -1,3 +1,5 @@
+import 'package:to_do_app/l10n/l10n.dart';
+
 enum SortingMode {
   aToz,
   zToa,
@@ -11,26 +13,31 @@ enum SortingMode {
 }
 
 extension SortingModeExtension on SortingMode {
-  String get displayName {
+  /// The name shown in the app language (from [AppStrings.current]). The
+  /// enum's own [name] is what settings store, and never changes.
+  String get displayName => label(AppStrings.current);
+
+  /// The name shown in the options sheet, in the language of [l].
+  String label(AppLocalizations l) {
     switch (this) {
       case SortingMode.aToz:
-        return 'A to Z';
+        return l.taskListSortAToZ;
       case SortingMode.zToa:
-        return 'Z to A';
+        return l.taskListSortZToA;
       case SortingMode.createdDateIncreasing:
-        return 'Created Date ↑';
+        return l.taskListSortCreatedAsc;
       case SortingMode.createdDateDecreasing:
-        return 'Created Date ↓';
+        return l.taskListSortCreatedDesc;
       case SortingMode.dueDateIncreasing:
-        return 'Due Date ↑';
+        return l.taskListSortDueAsc;
       case SortingMode.dueDateDecreasing:
-        return 'Due Date ↓';
+        return l.taskListSortDueDesc;
       case SortingMode.starredFirst:
-        return 'Starred First';
+        return l.taskListSortStarredFirst;
       case SortingMode.nonStarredFirst:
-        return 'Non-Starred First';
+        return l.taskListSortNonStarredFirst;
       case SortingMode.manual:
-        return 'Manual';
+        return l.taskListSortManual;
     }
   }
 }

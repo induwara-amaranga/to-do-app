@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/components/create_task_sheet.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/task_template.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
@@ -8,7 +10,7 @@ Future<TaskTemplate?> showTemplatePicker(
   BuildContext context, {
   required List<TaskTemplate> Function() load,
   required void Function(String id) onDelete,
-  String title = 'Create from template',
+  String? title,
 }) {
   return showModalBottomSheet<TaskTemplate>(
     context: context,
@@ -16,7 +18,12 @@ Future<TaskTemplate?> showTemplatePicker(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (ctx) => _TemplatePicker(load: load, onDelete: onDelete, title: title),
+    builder:
+        (ctx) => _TemplatePicker(
+          load: load,
+          onDelete: onDelete,
+          title: title ?? ctx.l10n.taskEditCreateFromTemplate,
+        ),
   );
 }
 
@@ -36,6 +43,7 @@ class _TemplatePickerState extends State<_TemplatePicker> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final l = context.l10n;
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.7),
@@ -54,7 +62,7 @@ class _TemplatePickerState extends State<_TemplatePicker> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                 child: Text(
-                  'No templates yet. Open a task\'s ⋮ menu and choose "Save as template".',
+                  l.taskEditNoTemplates,
                   style: TextStyle(color: colors.muted),
                 ),
               )
@@ -72,13 +80,14 @@ class _TemplatePickerState extends State<_TemplatePicker> {
                           [
                             if (t.label != t.taskName) t.taskName,
                             if (t.subtasks.isNotEmpty)
-                              t.subtasks.length == 1 ? '1 step' : '${t.subtasks.length} steps',
-                            if (t.category != 'None') t.category,
+                              l.taskEditStepCount(t.subtasks.length),
+                            if (t.category != 'None')
+                              taskSheetCategoryLabel(l, t.category),
                           ].join(' · '),
                         ),
                         onTap: () => Navigator.pop(context, t),
                         trailing: IconButton(
-                          tooltip: 'Delete template',
+                          tooltip: l.taskEditDeleteTemplate,
                           icon: const Icon(Icons.delete_outline),
                           onPressed: () {
                             widget.onDelete(t.id);

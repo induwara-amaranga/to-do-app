@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/pages/outlook_calendar_sync_page.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:to_do_app/services/outlook_calendar_service.dart';
@@ -81,15 +82,15 @@ class _OutlookCalendarTileState extends State<OutlookCalendarTile> {
               (_) => OutlookCalendarSyncPage(
                 calendars: calendars,
                 db: widget.db,
-                accountName: "Outlook Account",
+                accountName: context.l10n.syncOutlookAccount,
               ),
         ),
       );
       if (mounted) setState(() {});
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("No Outlook calendars found on this account."),
+        SnackBar(
+          content: Text(context.l10n.syncNoOutlookCalendars),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -113,13 +114,13 @@ class _OutlookCalendarTileState extends State<OutlookCalendarTile> {
         widget.db.viewOnlyCalendars["outlook"]!.isNotEmpty;
 
     return SyncProviderCard(
-      name: "Outlook Calendar",
+      name: context.l10n.syncProviderOutlookCalendar,
       brandIcon: BrandIcon.outlook,
       brandColor: _brandColor,
       connected: isSyncActive,
       loading: _isLoading,
-      status: isSyncActive ? "Connected" : "Not connected",
-      description: "Sync tasks with your Microsoft Outlook calendar.",
+      status: isSyncActive ? context.l10n.syncConnected : context.l10n.syncNotConnected,
+      description: context.l10n.syncOutlookCardDescription,
       onToggle: (value) async {
         if (value) {
           await _fetchAndNavigate();

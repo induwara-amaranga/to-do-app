@@ -5,7 +5,7 @@ class OutlookAuthService {
   // F-01: must match msal_config.json client_id
   static const _clientId = '6450d522-3a1c-4005-ae93-1fdc7f91aea2';
   static const _redirectUri =
-      "msauth://com.example.to_do_app/Oust7aZi9rTbGkNnTUHkeg3V6WQ%3D";
+      "msauth://com.southsft.todapp/Oust7aZi9rTbGkNnTUHkeg3V6WQ%3D";
 
   static String? _accessToken;
   static String? get accessToken => _accessToken;
@@ -122,7 +122,9 @@ class OutlookAuthService {
           'https://graph.microsoft.com/User.Read',
           'https://graph.microsoft.com/Calendars.ReadWrite',
         ],
-        prompt: Prompt.login,
+        // selectAccount shows the account picker (and "use another account");
+        // Prompt.login forced a blank sign-in form every time.
+        prompt: Prompt.selectAccount,
       );
 
       // F-04: never log the full token

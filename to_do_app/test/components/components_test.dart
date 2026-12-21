@@ -470,7 +470,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Calender'), findsOneWidget);
+      expect(find.text('Calendar'), findsOneWidget);
       expect(find.text('Tasks'), findsOneWidget);
       expect(find.text('Statistics'), findsOneWidget);
       expect(

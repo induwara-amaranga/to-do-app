@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:timezone/data/latest.dart' as tz;
@@ -22,6 +23,7 @@ import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:to_do_app/providers/searching_provider.dart';
 import 'services/notification_service.dart';
 import 'package:to_do_app/services/firebase_setup.dart';
+import 'package:to_do_app/services/ai_add_service.dart';
 import 'package:to_do_app/services/app_startup.dart';
 import 'package:to_do_app/sync/sync_engine.dart';
 import 'package:to_do_app/services/background_sync.dart';
@@ -30,6 +32,11 @@ import 'package:to_do_app/services/sync_setup.dart';
 import 'package:to_do_app/services/crash_reporting.dart';
 import 'package:to_do_app/services/drive_backup.dart';
 import 'package:to_do_app/components/lock_gate.dart';
+import 'package:to_do_app/l10n/app_localizations.dart';
+import 'package:to_do_app/providers/language_provider.dart';
+import 'package:to_do_app/services/time_zone_service.dart';
+import 'package:to_do_app/services/widget_service.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 final ToDoDataBase db = ToDoDataBase();
@@ -59,11 +66,22 @@ Future<void> _initServices(AuthProvider auth, DataProvider data) async {
         auth.setOutlookSignedIn(true);
       }
     }),
-    AppStartup.guard(NotificationService.init),
+    AppStartup.guard(() async {
+      await NotificationService.init();
+      // Once after the exact-alarm fix: reminders created while it failed
+      // silently were never set.
+      if (!db.remindersRebuilt) {
+        await TimeZoneService.rescheduleAllReminders(db);
+        db.remindersRebuilt = true;
+      }
+    }),
     AppStartup.guard(() async {
       // Times already on screen were computed with the saved zone; refresh
       // them only if detection found the device has moved.
-      if (await AppStartup.detectTimeZone(db)) data.markTasksChanged();
+      if (await AppStartup.detectTimeZone(db)) {
+        data.markTasksChanged();
+        await TimeZoneService.apply(db);
+      }
     }),
   ]);
 
@@ -81,10 +99,37 @@ Future<void> _initServices(AuthProvider auth, DataProvider data) async {
   await AppStartup.guard(
     () => NotificationService.scheduleDailySummaryNotifications(db),
   );
-  // Reminders of tasks a sync moved (also from a background sync).
+  // Ticks made in the home-screen widget while the app was closed.
+  await AppStartup.guard(() async {
+    await WidgetService.registerCallback();
+    await _applyWidgetActions(data, rescheduleNow: false);
+  });
+  // Reminders of tasks a sync moved (also from a background sync) or a
+  // widget tick moved.
   await AppStartup.guard(() => ReminderRescheduler.run(db));
+  await AppStartup.guard(() => WidgetService.refreshNow(db));
   await AppStartup.guard(() => BackgroundSync.configure(db));
 }
+
+/// Applies ticks queued by the home-screen widget, then takes them to the
+/// calendars and reschedules reminders that moved.
+Future<void> _applyWidgetActions(
+  DataProvider data, {
+  bool rescheduleNow = true,
+}) async {
+  final changed = await WidgetService.applyPendingActions(db);
+  if (changed.isEmpty) return;
+  data.markTasksChanged();
+  SyncEngine.requestSoon();
+  if (rescheduleNow && db.remindersToReschedule.isNotEmpty) {
+    await AppStartup.ready;
+    await ReminderRescheduler.run(db);
+  }
+}
+
+// Kept alive for the app's lifetime.
+// ignore: unused_element
+AppLifecycleListener? _lifecycle;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -92,6 +137,9 @@ void main() async {
   // Firebase is running (never from debug builds).
   CrashReporting.installHandlers();
   tz.initializeTimeZones();
+  // Month and day names for every app language (display only; see
+  // AppStrings.use).
+  await initializeDateFormatting();
 
   // Only what the first screen needs: local data.
   await Hive.initFlutter();
@@ -120,6 +168,35 @@ void main() async {
   final dataProvider = DataProvider(db);
   final calendarSyncProvider = CalendarSyncProvider();
 
+  // Home-screen widgets: every task or settings change redraws them; a tick
+  // made in a widget is applied as soon as the widget pokes the app.
+  db.onChanged = () => WidgetService.refreshSoon(db);
+  BackgroundSync.onWidgetAction = () => _applyWidgetActions(dataProvider);
+  // AI add from the widget while the app is running (in front or not): the
+  // app adds the task itself, since it has the database open.
+  BackgroundSync.onAiAddRequested = (text) async {
+    await AppStartup.guard(() async {
+      await AiAddService.add(db, text);
+      dataProvider.markTasksChanged();
+      SyncEngine.requestSoon();
+    });
+  };
+  _lifecycle = AppLifecycleListener(
+    onResume: () async {
+      await _applyWidgetActions(dataProvider);
+      // The phone may have changed zone while the app was in the background
+      // (travel, or a change in Android settings).
+      await AppStartup.guard(() async {
+        if (await AppStartup.detectTimeZone(db)) {
+          dataProvider.markTasksChanged();
+          await TimeZoneService.apply(db);
+        }
+      });
+      // Also covers a new day since the app was last in front.
+      WidgetService.refreshSoon(db);
+    },
+  );
+
   // Git-style calendar sync: the app is the hub, each calendar's ToDoList
   // calendar a remote. Screens call requestSync() after edits.
   final engine = SyncSetup.createEngine(db)
@@ -140,7 +217,17 @@ void main() async {
   runApp(
     MultiProvider(
       providers: [
-        ...settingsBackedProviders(db),
+        ...settingsBackedProviders(
+          db,
+          // Already-scheduled daily notifications and the home-screen
+          // widgets carry text: redo them in the new language.
+          onLanguageChanged: () {
+            AppStartup.guard(
+              () => NotificationService.scheduleDailySummaryNotifications(db),
+            );
+            AppStartup.guard(() => WidgetService.refreshNow(db));
+          },
+        ),
         ChangeNotifierProvider(create: (_) => SearchingProvider()),
         ChangeNotifierProvider.value(value: calendarSyncProvider),
         ChangeNotifierProvider(create: (_) => FileSearchProvider()),
@@ -159,6 +246,15 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: navigatorKey,
+      onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+      locale: context.watch<LanguageProvider>().locale,
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: Provider.of<ThemeProvider>(context).themeData,
       // App lock (Settings › Data & privacy) covers every route.
       builder: (context, child) =>

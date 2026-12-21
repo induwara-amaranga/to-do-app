@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:to_do_app/components/bar_chart.dart';
 import 'package:to_do_app/components/task_page_bottom_nav_bar.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
@@ -125,34 +127,26 @@ class _StatisticsPageState extends State<StatisticsPage> {
           (weekdayCounts[dt.weekday] ?? 0) + entry.value.length;
     }
     if (weekdayCounts.isEmpty) {
-      return 'Keep adding and completing tasks to see your productivity insights.';
+      return context.l10n.screensStatsNoInsight;
     }
     final best = weekdayCounts.entries.reduce(
       (a, b) => a.value >= b.value ? a : b,
     );
-    const days = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ];
-    final dayName = days[best.key - 1];
-    final count = best.value;
-    return '$dayName is your most productive day with $count task${count == 1 ? '' : 's'} completed. Schedule your high-priority tasks then for best results.';
+    // 1 Jan 2024 was a Monday, so day N of that week has weekday N.
+    final dayName = DateFormat.EEEE().format(DateTime(2024, 1, best.key));
+    return context.l10n.screensStatsBestDay(dayName, best.value);
   }
 
   String _getMotivationText() {
-    if (pastTasks.isEmpty) return 'Start adding tasks to track your progress!';
+    final l = context.l10n;
+    if (pastTasks.isEmpty) return l.screensStatsStartAdding;
     final rate = completedPastTasks.length / pastTasks.length;
-    if (rate >= 0.8) return 'Outstanding! You are on fire. Keep it up!';
-    if (rate >= 0.6) return 'You are doing great! Keep up the good work.';
+    if (rate >= 0.8) return l.screensStatsMotivation80;
+    if (rate >= 0.6) return l.screensStatsMotivation60;
     if (rate >= 0.4) {
-      return 'Good progress! Push a little harder to hit your goals.';
+      return l.screensStatsMotivation40;
     }
-    return 'Stay focused! Tackle your high-priority tasks first.';
+    return l.screensStatsMotivationLow;
   }
 
   @override
@@ -255,7 +249,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
       elevation: 0,
       centerTitle: true,
       title: Text(
-        'Productivity',
+        context.l10n.screensStatsTitle,
         style: TextStyle(
           fontFamily: 'Manrope',
           fontWeight: FontWeight.w800,
@@ -335,7 +329,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
     final double rate =
         pastTasks.isNotEmpty ? completedPastTasks.length / pastTasks.length : 0;
     final String percentText =
-        pastTasks.isNotEmpty ? '${(rate * 100).round()}%' : 'N/A';
+        pastTasks.isNotEmpty
+            ? '${(rate * 100).round()}%'
+            : context.l10n.screensStatsNotAvailable;
 
     return _card(
       child: Column(
@@ -371,7 +367,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                           ),
                         ),
                         Text(
-                          'COMPLETED',
+                          context.l10n.screensStatsCompletedBadge,
                           style: TextStyle(
                             fontFamily: 'Manrope',
                             fontSize: 9,
@@ -391,10 +387,13 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   children: [
                     _buildStatChip(
                       '${completedPastTasks.length}',
-                      'Completed In Past',
+                      context.l10n.screensStatsCompletedInPast,
                     ),
                     const SizedBox(height: 12),
-                    _buildStatChip('${missedTasks.length}', 'Missed In Past'),
+                    _buildStatChip(
+                      '${missedTasks.length}',
+                      context.l10n.screensStatsMissedInPast,
+                    ),
                   ],
                 ),
               ),
@@ -436,7 +435,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
             children: [
               Icon(Icons.insights, color: context.appColors.accent, size: 20),
               const SizedBox(width: 8),
-              Text('Performance Insight', style: _heading),
+              Text(context.l10n.screensStatsPerformanceInsight, style: _heading),
             ],
           ),
           const SizedBox(height: 8),
@@ -451,7 +450,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
       children: [
         Expanded(
           child: _buildSummaryCard(
-            title: 'Missed Tasks',
+            title: context.l10n.screensStatsMissedTasks,
             count: missedTasks.length,
             dot: context.appColors.priorityHigh,
           ),
@@ -459,7 +458,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
         const SizedBox(width: 12),
         Expanded(
           child: _buildSummaryCard(
-            title: 'Pending Tasks',
+            title: context.l10n.screensStatsPendingTasks,
             count: pendingTasks.length,
             dot: context.appColors.priorityMedium,
           ),
@@ -512,10 +511,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   Widget _buildPriorityDistribution() {
     final c = context.appColors;
-    final rows = <(String, Color)>[
-      ('High', c.priorityHigh),
-      ('Medium', c.priorityMedium),
-      ('Low', c.priorityLow),
+    final l = context.l10n;
+    // (stored priority value, shown label, colour)
+    final rows = <(String, String, Color)>[
+      ('High', l.priorityHigh, c.priorityHigh),
+      ('Medium', l.priorityMedium, c.priorityMedium),
+      ('Low', l.priorityLow, c.priorityLow),
     ];
     int countOf(String p) => groupedPendingTasksByPriority[p]?.length ?? 0;
     final int max = rows
@@ -525,8 +526,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Pending by Priority', style: _heading),
-          for (final r in rows) _barRow(r.$1, countOf(r.$1), max, r.$2),
+          Text(l.screensStatsPendingByPriority, style: _heading),
+          for (final r in rows) _barRow(r.$2, countOf(r.$1), max, r.$3),
         ],
       ),
     );
@@ -540,8 +541,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
         children: [
           Row(
             children: [
-              Expanded(child: Text('Weekly Progress', style: _heading)),
+              Expanded(child: Text(context.l10n.screensStatsWeeklyProgress, style: _heading)),
               IconButton(
+                tooltip: MaterialLocalizations.of(context).previousPageTooltip,
                 onPressed: () {
                   setState(() {
                     groupedWeekByCompletedDate = {};
@@ -561,6 +563,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                 ),
               ),
               IconButton(
+                tooltip: MaterialLocalizations.of(context).nextPageTooltip,
                 onPressed:
                     displayWeek > 0
                         ? () {
@@ -604,11 +607,16 @@ class _StatisticsPageState extends State<StatisticsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Pending by Category', style: _heading),
+          Text(context.l10n.screensStatsPendingByCategory, style: _heading),
           if (entries.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: Text('No pending tasks', style: _mutedText)),
+              child: Center(
+                child: Text(
+                  context.l10n.screensStatsNoPending,
+                  style: _mutedText,
+                ),
+              ),
             )
           else
             for (final e in entries)

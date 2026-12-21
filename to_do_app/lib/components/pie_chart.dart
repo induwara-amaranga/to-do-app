@@ -1,3 +1,4 @@
+import 'package:to_do_app/themes/app_colors.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:to_do_app/models/task.dart';
@@ -79,10 +80,7 @@ class _MyPieChartState extends State<MyPieChart> {
                   widget.mappedPending.entries.map((e) {
                     shade = shade + offset;
                     return PieChartSectionData(
-                      color: lighten(
-                        Theme.of(context).colorScheme.primary,
-                        shade,
-                      ),
+                      color: lighten(context.appColors.accent, shade),
                       value:
                           widget.total != 0 ? e.value.length / widget.total : 0,
                       title:

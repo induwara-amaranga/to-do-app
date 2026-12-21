@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import "package:to_do_app/l10n/l10n.dart";
 import "package:to_do_app/data/database.dart";
 import "package:to_do_app/pages/import_ics_page.dart";
 import "package:to_do_app/pages/recently_deleted_page.dart";
@@ -121,7 +122,7 @@ class _MyDrawerState extends State<MyDrawer> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            signedIn ? auth.displayName : 'Sign In',
+                            signedIn ? auth.displayName : context.l10n.signIn,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -134,7 +135,7 @@ class _MyDrawerState extends State<MyDrawer> {
                           Text(
                             signedIn && auth.email.isNotEmpty
                                 ? auth.email
-                                : 'Tap to sign in',
+                                : context.l10n.tapToSignIn,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 13, color: colors.muted),
@@ -157,7 +158,7 @@ class _MyDrawerState extends State<MyDrawer> {
                 if (widget.onOpenDailyPlan != null) ...[
                   _DrawerItem(
                     icon: Icons.wb_sunny_outlined,
-                    title: "Today's plan",
+                    title: context.l10n.todaysPlan,
                     onTap: () {
                       Navigator.pop(context); // close drawer first
                       widget.onOpenDailyPlan!();
@@ -167,7 +168,7 @@ class _MyDrawerState extends State<MyDrawer> {
                 ],
                 _DrawerItem(
                   icon: Icons.settings,
-                  title: "Settings",
+                  title: context.l10n.settings,
                   onTap: () async {
                     Navigator.pop(context); // close drawer first
 
@@ -182,7 +183,7 @@ class _MyDrawerState extends State<MyDrawer> {
                 const SizedBox(height: 4),
                 _DrawerItem(
                   icon: Icons.restore_from_trash_outlined,
-                  title: "Recently deleted",
+                  title: context.l10n.recentlyDeleted,
                   onTap: () async {
                     Navigator.pop(context); // close drawer first
                     await Navigator.push(
@@ -200,7 +201,7 @@ class _MyDrawerState extends State<MyDrawer> {
                 const SizedBox(height: 4),
                 _DrawerItem(
                   icon: Icons.download,
-                  title: "Import (.ics)",
+                  title: context.l10n.importIcs,
                   onTap: () async {
                     Navigator.pop(context); // close drawer first
 
@@ -241,19 +242,19 @@ class _MyDrawerState extends State<MyDrawer> {
               children: [
                 _DrawerItem(
                   icon: Icons.star_rounded,
-                  title: "Rate the app",
+                  title: context.l10n.rateApp,
                   onTap: () => Navigator.pop(context),
                 ),
                 const SizedBox(height: 4),
                 _DrawerItem(
                   icon: Icons.share,
-                  title: "Share with friends",
+                  title: context.l10n.shareApp,
                   onTap: () => Navigator.pop(context),
                 ),
                 const SizedBox(height: 4),
                 _DrawerItem(
                   icon: Icons.mail,
-                  title: "Contact the support team",
+                  title: context.l10n.contactSupport,
                   onTap: () => Navigator.pop(context),
                 ),
               ],

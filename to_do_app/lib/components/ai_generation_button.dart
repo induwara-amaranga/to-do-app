@@ -1,3 +1,4 @@
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:flutter/material.dart';
 
 import 'package:to_do_app/services/ai_task_service.dart';
@@ -38,7 +39,7 @@ class _AiGenerationButtonState extends State<AiGenerationButton> {
         isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('✅ Tasks generated successfully')),
+        SnackBar(content: Text('✅ ${context.l10n.aiButtonGenerated}')),
       );
     } catch (e) {
       if (!mounted || !context.mounted) return;
@@ -49,11 +50,15 @@ class _AiGenerationButtonState extends State<AiGenerationButton> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            e is AiNotSetUpException
-                ? "⚠️ AI isn't set up in this build yet."
+            '⚠️ ${e is AiNotSetUpException
+                ? context.l10n.taskEditAiNotSetUp
                 : e is AiDisabledException
-                ? '⚠️ AI is turned off for now. Try again later.'
-                : '⚠️ Error occurred. Check network connection.',
+                ? context.l10n.taskEditAiTurnedOff
+                : e is AiAppCheckException
+                ? context.l10n.aiAppCheckFailed
+                : e is AiTimeoutException
+                ? context.l10n.aiTimedOut
+                : context.l10n.aiButtonNetworkError}',
           ),
         ),
       );

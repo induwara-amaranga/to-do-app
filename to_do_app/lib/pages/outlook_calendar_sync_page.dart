@@ -5,6 +5,7 @@ import 'package:to_do_app/services/sync_problem.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/components/sync_page_widgets.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/services/outlook_calendar_service.dart';
 import 'package:to_do_app/providers/calendar_sync_provider.dart';
 import 'package:to_do_app/services/outlook_sign.dart';
@@ -70,14 +71,14 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
     if (selected.isEmpty) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text("No calendars selected")));
+      ).showSnackBar(SnackBar(content: Text(context.l10n.syncNoCalendarsSelected)));
 
       return [];
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text("${selected.length} calendar(s) selected for sync"),
+        content: Text(context.l10n.syncCalendarsSelected(selected.length)),
       ),
     );
     return selected;
@@ -198,12 +199,14 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
   @override
   Widget build(BuildContext context) {
     final todoCalendarId = widget.db.syncToCalendars["outlook"];
+    final l = context.l10n;
     return Scaffold(
       appBar: syncAppBar(
         context,
-        "Sync Outlook Calendars",
+        l.syncOutlookPageTitle,
         actions: [
           IconButton(
+            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
             icon: const Icon(Icons.more_vert),
             onPressed: () async {
               await OutlookAuthService.signOut();
@@ -215,15 +218,14 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
       body: SyncPageBody(
         children: [
           ProviderAccountCard(
-            name: "Outlook Calendar",
+            name: l.syncProviderOutlookCalendar,
             brandIcon: BrandIcon.outlook,
-            subtitle: "Connected as ${widget.accountName}",
+            subtitle: l.syncConnectedAs(widget.accountName),
           ),
           CalendarSection(
-            title: "Import events",
-            description:
-                "Copy events from these calendars into your task list as editable tasks.",
-            actionLabel: "Import",
+            title: l.syncImportEventsTitle,
+            description: l.syncImportEventsDescription,
+            actionLabel: l.syncImportAction,
             loading: isImportLoading,
             onRefresh: _refreshCalendars,
             onApply: _importSelected,
@@ -231,7 +233,7 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
               for (final cal in calendars)
                 if (cal["id"] != todoCalendarId)
                   CalendarCheckRow(
-                    name: cal["name"] ?? 'Unnamed Calendar',
+                    name: cal["name"] ?? l.syncUnnamedCalendar,
                     account: widget.accountName,
                     checked: importCalendars[cal["id"]] ?? false,
                     onChanged: (v) => _toggleImportCalendar(cal["id"]!, v),
@@ -239,17 +241,16 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
             ],
           ),
           CalendarSection(
-            title: "View-only events",
-            description:
-                "Show events from these calendars in your task list without importing them.",
-            actionLabel: "Show events",
+            title: l.syncViewOnlyTitle,
+            description: l.syncViewOnlyDescription,
+            actionLabel: l.syncShowEventsAction,
             loading: isViewOnlyLoading,
             onRefresh: _refreshCalendars,
             onApply: _showViewOnly,
             children: [
               for (final cal in calendars)
                 CalendarCheckRow(
-                  name: cal["name"] ?? 'Unnamed Calendar',
+                  name: cal["name"] ?? l.syncUnnamedCalendar,
                   account: widget.accountName,
                   checked: syncCalendars[cal["id"]] ?? false,
                   onChanged: (v) => _toggleSyncCalendar(cal["id"]!, v),
@@ -257,7 +258,7 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
             ],
           ),
           SyncTasksSection(
-            calendarName: "Outlook Calendar",
+            calendarName: l.syncProviderOutlookCalendar,
             value: syncToCalendar ?? false,
             syncing: isSyncing,
             onChanged: _setSyncEnabled,

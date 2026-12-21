@@ -1,7 +1,10 @@
+import 'package:to_do_app/themes/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:to_do_app/components/task_tile.dart';
 //import 'package:table_calendar/table_calendar.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/settings.dart';
+import 'package:to_do_app/models/types.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/services/filter_tasks_service.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
@@ -47,6 +50,7 @@ class _FilteredtaskspageState extends State<Filteredtaskspage> {
 
   List<Widget> _buildFilterChips(ColorScheme colorScheme) {
     final chips = <Widget>[];
+    final l = context.l10n;
     final filterData = widget.filterData;
     if (filterData == null) return chips;
 
@@ -55,7 +59,7 @@ class _FilteredtaskspageState extends State<Filteredtaskspage> {
       chips.add(
         Chip(
           label: Text(
-            cat.toString(),
+            TaskListLabels.filterOption(l, cat.toString()),
             style: TextStyle(
               fontSize: 12,
               color: colorScheme.onSecondary,
@@ -87,7 +91,13 @@ class _FilteredtaskspageState extends State<Filteredtaskspage> {
               color: colorScheme.onPrimary,
             ),
             label: Text(
-              '${selectedFilter == 'Before' ? 'Before' : 'After'} ${DateTimeUtilsHelper.displayDayMonth(date, widget.settings)}',
+              selectedFilter == 'Before'
+                  ? l.taskListFilterBeforeDate(
+                    DateTimeUtilsHelper.displayDayMonth(date, widget.settings),
+                  )
+                  : l.taskListFilterAfterDate(
+                    DateTimeUtilsHelper.displayDayMonth(date, widget.settings),
+                  ),
               style: TextStyle(
                 fontSize: 12,
                 color: colorScheme.onPrimary,
@@ -141,19 +151,20 @@ class _FilteredtaskspageState extends State<Filteredtaskspage> {
         centerTitle: true,
         elevation: 0,
         title: Text(
-          '    Filtered Tasks',
+          '    ${context.l10n.taskListFilteredTasks}',
           style: TextStyle(
             fontFamily: 'Manrope',
             fontWeight: FontWeight.w900,
             fontSize: 20,
             letterSpacing: -0.4,
-            color: Theme.of(context).colorScheme.primary,
+            color: context.appColors.accent,
           ),
         ),
         //backgroundColor: colorScheme.primary,
         iconTheme: IconThemeData(color: colorScheme.onPrimary),
         actions: [
           IconButton(
+            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
             icon: Icon(Icons.more_vert, color: colorScheme.onPrimary),
             onPressed: () {},
           ),
@@ -172,7 +183,7 @@ class _FilteredtaskspageState extends State<Filteredtaskspage> {
                   color: colorScheme.onPrimary,
                 ),
                 label: Text(
-                  'No filters applied',
+                  context.l10n.taskListNoFiltersApplied,
                   style: TextStyle(
                     fontSize: 12,
                     color: colorScheme.onPrimary,
@@ -207,7 +218,7 @@ class _FilteredtaskspageState extends State<Filteredtaskspage> {
                       ),
                       const SizedBox(height: 20),
                       Text(
-                        "No tasks found",
+                        context.l10n.taskListNoTasksFound,
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
@@ -216,10 +227,10 @@ class _FilteredtaskspageState extends State<Filteredtaskspage> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        "Try adjusting your filters",
+                        context.l10n.taskListTryAdjustingFilters,
                         style: TextStyle(
                           fontSize: 13,
-                          color: colorScheme.onSurface.withValues(alpha: 0.35),
+                          color: context.appColors.muted,
                         ),
                       ),
                     ],
@@ -233,7 +244,7 @@ class _FilteredtaskspageState extends State<Filteredtaskspage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                       child: Text(
-                        "${filteredTasks.length} task${filteredTasks.length == 1 ? '' : 's'}",
+                        context.l10n.taskListTaskCount(filteredTasks.length),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,

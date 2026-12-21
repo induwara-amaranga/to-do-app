@@ -1,4 +1,4 @@
-package com.example.to_do_app
+package com.southsft.todapp
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 import android.app.Activity
@@ -13,7 +13,7 @@ import io.flutter.plugin.common.MethodChannel
 // the system BiometricPrompt, which needs a FragmentActivity.
 class MainActivity : FlutterFragmentActivity() {
 
-    private val CHANNEL = "com.example.to_do_app/ringtone"
+    private val CHANNEL = "com.southsft.todapp/ringtone"
     private val RINGTONE_PICKER_REQUEST = 999
     private var pendingResult: MethodChannel.Result? = null
 

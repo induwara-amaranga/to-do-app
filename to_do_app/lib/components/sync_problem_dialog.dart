@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/providers/auth_provider.dart';
 import 'package:to_do_app/services/google_sign.dart';
 import 'package:to_do_app/services/outlook_sign.dart';
@@ -22,17 +23,19 @@ Future<void> showSyncProblem(
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final auth = context.read<AuthProvider>();
+  final l = context.l10n;
+  final serviceName = problem.service.labelIn(l);
 
   if (problem.kind == SyncProblemKind.cancelled) {
     messenger.showSnackBar(
       SnackBar(
-        content: Text('${problem.service.label} sign-in was cancelled.'),
+        content: Text(l.syncProblemCancelled(serviceName)),
       ),
     );
     return;
   }
 
-  final copy = _copyFor(problem);
+  final copy = _copyFor(l, problem);
   final choice = await showDialog<_Choice>(
     context: context,
     builder:
@@ -46,7 +49,7 @@ Future<void> showSyncProblem(
                 Text(copy.explanation),
                 const SizedBox(height: 12),
                 Text(
-                  'What to do',
+                  l.syncProblemWhatToDo,
                   style: Theme.of(ctx).textTheme.labelLarge,
                 ),
                 const SizedBox(height: 4),
@@ -58,7 +61,7 @@ Future<void> showSyncProblem(
                 if (problem.detail.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(
-                    'Details: ${problem.detail}',
+                    l.syncProblemDetails(problem.detail),
                     style: Theme.of(ctx).textTheme.bodySmall,
                   ),
                 ],
@@ -68,7 +71,7 @@ Future<void> showSyncProblem(
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
+              child: Text(l.syncClose),
             ),
             FilledButton(
               onPressed:
@@ -76,7 +79,7 @@ Future<void> showSyncProblem(
                     ctx,
                     problem.needsSignIn ? _Choice.signInAgain : _Choice.retry,
                   ),
-              child: Text(problem.needsSignIn ? 'Sign in again' : 'Try again'),
+              child: Text(problem.needsSignIn ? l.syncSignInAgain : l.syncTryAgain),
             ),
           ],
         ),
@@ -91,16 +94,13 @@ Future<void> showSyncProblem(
   final ok = await _reconnect(problem.service, auth);
   if (ok) {
     messenger.showSnackBar(
-      SnackBar(content: Text('Signed in to ${problem.service.label} again.')),
+      SnackBar(content: Text(l.syncSignedInAgain(serviceName))),
     );
     await onRetry?.call();
   } else {
     messenger.showSnackBar(
       SnackBar(
-        content: Text(
-          'Could not sign in to ${problem.service.label}. '
-          'Check your connection and try again.',
-        ),
+        content: Text(l.syncCouldNotSignIn(serviceName)),
       ),
     );
   }
@@ -135,59 +135,45 @@ class _Copy {
   const _Copy(this.title, this.explanation, this.steps);
 }
 
-_Copy _copyFor(SyncProblem p) {
-  final name = p.service.label;
+_Copy _copyFor(AppLocalizations l, SyncProblem p) {
+  final name = p.service.labelIn(l);
   final account = p.service.isGoogle ? 'Google' : 'Microsoft';
-  final allow = p.service.isGoogle ? 'Allow' : 'Accept';
+  final allow =
+      p.service.isGoogle ? l.syncProblemAllowButton : l.syncProblemAcceptButton;
 
   switch (p.kind) {
     case SyncProblemKind.missingPermission:
       return _Copy(
-        'Permission needed for $name',
-        'You are signed in, but $account has not given this app permission to '
-            '${p.service.permissionNeeded}. This happens when the permission '
-            'screen was skipped, a box was left unticked, or the app now asks '
-            'for something new.',
+        l.syncProblemPermissionTitle(name),
+        l.syncProblemPermissionBody(account, p.service.permissionNeededIn(l)),
         [
-          'Tap "Sign in again" and choose your account.',
-          'On the $account screen, keep every permission ticked and tap '
-              '"$allow".',
-          'Your tasks stay on this device while you do this.',
+          l.syncProblemStepSignInAgain,
+          l.syncProblemStepKeepPermissions(account, allow),
+          l.syncProblemStepTasksStay,
         ],
       );
     case SyncProblemKind.expiredSignIn:
       return _Copy(
-        'Please sign in to $name again',
-        'The saved sign-in is no longer accepted. This happens after a long '
-            'time without use, a password change, or when access was removed '
-            'in your $account account.',
+        l.syncProblemExpiredTitle(name),
+        l.syncProblemExpiredBody(account),
         [
-          'Tap "Sign in again" and choose your account.',
-          'Approve the permissions on the $account screen.',
-          'Your tasks and saved events stay on this device.',
+          l.syncProblemStepSignInAgain,
+          l.syncProblemStepApprove(account),
+          l.syncProblemStepTasksEventsStay,
         ],
       );
     case SyncProblemKind.offline:
       return _Copy(
-        'No internet connection',
-        'The app could not reach $name. Nothing was lost; saved events are '
-            'still shown.',
-        [
-          'Check that Wi-Fi or mobile data is on.',
-          'Tap "Try again".',
-        ],
+        l.syncProblemOfflineTitle,
+        l.syncProblemOfflineBody(name),
+        [l.syncProblemStepCheckConnection, l.syncProblemStepTryAgain],
       );
     case SyncProblemKind.cancelled:
     case SyncProblemKind.other:
       return _Copy(
-        '$name did not respond as expected',
-        'Something went wrong that the app could not identify. Your tasks '
-            'are safe.',
-        [
-          'Tap "Try again".',
-          'If it keeps happening, sign out of $account in the app, sign in '
-              'again, and send the details below to support.',
-        ],
+        l.syncProblemOtherTitle(name),
+        l.syncProblemOtherBody,
+        [l.syncProblemStepTryAgain, l.syncProblemStepSignOutSupport(account)],
       );
   }
 }

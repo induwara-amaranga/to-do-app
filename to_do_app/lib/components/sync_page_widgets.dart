@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:to_do_app/components/app_toggle.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 
 import 'package:to_do_app/components/brand_logo.dart';
@@ -224,7 +225,7 @@ class CalendarSection extends StatelessWidget {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'No calendars found',
+                      context.l10n.syncNoCalendarsFound,
                       style: TextStyle(fontSize: 14, color: colors.muted),
                     ),
                   ),
@@ -334,7 +335,7 @@ class SyncTasksSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Sync tasks',
+          context.l10n.syncTasksTitle,
           style: TextStyle(
             fontFamily: 'Manrope',
             fontSize: 16,
@@ -344,7 +345,7 @@ class SyncTasksSection extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          'Keep your task list and $calendarName up to date together.',
+          context.l10n.syncTasksDescription(calendarName),
           style: TextStyle(fontSize: 13, color: colors.muted),
         ),
         const SizedBox(height: 12),
@@ -362,7 +363,7 @@ class SyncTasksSection extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Sync tasks to calendar',
+                      context.l10n.syncTasksToCalendar,
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
@@ -371,7 +372,7 @@ class SyncTasksSection extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'A new calendar "ToDoList" is used for syncing. Only upcoming tasks are synced; past tasks are not.',
+                      context.l10n.syncTasksToCalendarHelp,
                       style: TextStyle(fontSize: 13, color: colors.muted),
                     ),
                   ],

@@ -1,5 +1,6 @@
 //import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:to_do_app/themes/app_colors.dart';
 //import 'package:src/models/food.dart';
 
 class MyTabBar extends StatelessWidget implements PreferredSizeWidget {
@@ -37,7 +38,7 @@ class MyTabBar extends StatelessWidget implements PreferredSizeWidget {
           fontSize: 14,
           fontWeight: FontWeight.w400,
         ),
-        indicatorColor: Theme.of(context).colorScheme.primary,
+        indicatorColor: context.appColors.accent,
         indicatorWeight: 0.1,
         tabs: _taskCategoryTabs(),
       ),

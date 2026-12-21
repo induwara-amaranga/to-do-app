@@ -33,13 +33,20 @@ class _UnreachableRemote implements CalendarRemote {
   @override
   Future<void> prepare() async => throw StateError('$key unavailable in tests');
   @override
-  Future<List<RemoteEvent>> listAll(String calendarId) => prepare().then((_) => []);
+  Future<List<RemoteEvent>> listAll(String calendarId) =>
+      prepare().then((_) => []);
   @override
-  Future<RemoteEvent> create(String c, Fields f, String id) => throw UnimplementedError();
-  @override
-  Future<RemoteEvent> update(String c, String e, Fields f, String id,
-          {Fields? previous, String? etag}) =>
+  Future<RemoteEvent> create(String c, Fields f, String id) =>
       throw UnimplementedError();
+  @override
+  Future<RemoteEvent> update(
+    String c,
+    String e,
+    Fields f,
+    String id, {
+    Fields? previous,
+    String? etag,
+  }) => throw UnimplementedError();
   @override
   Future<void> delete(String c, String e) => throw UnimplementedError();
 }
@@ -119,6 +126,23 @@ void main() {
     expect(find.text('Buy milk'), findsOneWidget);
     expect(find.text('Call mum'), findsOneWidget);
     expect(find.text('No tasks here'), findsNothing);
+  });
+
+  testWidgets('starring from the long-press menu stars and saves the task', (
+    t,
+  ) async {
+    // The menu sends isStarred as "true"; storing the string in the bool
+    // field threw, so starring (and saving the edit sheet) did nothing.
+    final task = makeTask('Buy milk', dueDate: localDay(0))..updatedAt = '';
+    final db = newDb()..toDoList = [task];
+    await pumpTaskPage(t, db);
+    await t.longPress(find.text('Buy milk'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Star'));
+    await t.pumpAndSettle();
+    expect(task.isStarred, isTrue);
+    expect(find.byIcon(Icons.star_rounded), findsOneWidget);
+    expect(task.updatedAt, isNotEmpty, reason: 'the edit reached the save');
   });
 
   testWidgets('completed tasks are hidden from the pending list', (t) async {
@@ -462,7 +486,8 @@ void cacheAndSyncTests() {
         SyncEngine(
           db: db,
           remotes: {
-            for (final k in ['google', 'outlook', 'local']) k: _UnreachableRemote(k),
+            for (final k in ['google', 'outlook', 'local'])
+              k: _UnreachableRemote(k),
           },
         ),
       );

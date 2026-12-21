@@ -6,6 +6,7 @@ import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 import 'package:uuid/uuid.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 
 final DeviceCalendarPlugin _deviceCalendarPlugin = DeviceCalendarPlugin(
   shouldInitTimezone: false,
@@ -238,7 +239,7 @@ class LocalCalendarService {
       final dueTime = parts.length > 1 ? parts[1] : '00:00:00';
 
       final taskDetails = {
-        'taskName': event.title ?? 'Untitled Event',
+        'taskName': event.title ?? AppStrings.current.syncUntitledEvent,
         'taskNote': event.description ?? '',
         'dueDate': dueDate,
         'dueTime': dueTime,
@@ -490,7 +491,7 @@ class LocalCalendarService {
               : '00:00:00';
 
       final taskDetails = {
-        'taskName': event.title ?? 'Untitled Event',
+        'taskName': event.title ?? AppStrings.current.syncUntitledEvent,
         'taskNote': event.description ?? '',
         'dueDate': dueDate,
         'dueTime': dueTime,

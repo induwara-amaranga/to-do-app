@@ -1,3 +1,5 @@
+import 'package:to_do_app/sync/recurrence.dart';
+import 'package:to_do_app/components/create_task_sheet.dart';
 import 'dart:ui' show PathMetric;
 
 import 'package:flutter/material.dart';
@@ -5,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:to_do_app/components/app_toggle.dart';
 import 'package:to_do_app/components/form_controls.dart';
 import 'package:to_do_app/components/sync_page_widgets.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/services/import_from_ics.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import '../data/database.dart';
@@ -87,10 +90,18 @@ class _ImportICSPageState extends State<ImportICSPage> {
     }
   }
 
+  /// Shown name of a stored priority value ("High", "Medium", "Low").
+  static String _priorityLabel(AppLocalizations l, String p) => switch (p) {
+    'High' => l.priorityHigh,
+    'Medium' => l.priorityMedium,
+    'Low' => l.priorityLow,
+    _ => p,
+  };
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: syncAppBar(context, "Import Tasks from .ics"),
+      appBar: syncAppBar(context, context.l10n.screensIcsTitle),
       body: _parsedTasks.isEmpty ? _buildEmptyState() : _buildParsedState(),
     );
   }
@@ -134,7 +145,9 @@ class _ImportICSPageState extends State<ImportICSPage> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  failed ? 'No tasks found' : 'No tasks yet',
+                  failed
+                      ? context.l10n.screensIcsNoTasksFound
+                      : context.l10n.screensIcsNoTasksYet,
                   style: TextStyle(
                     fontFamily: 'Manrope',
                     fontSize: 18,
@@ -145,8 +158,8 @@ class _ImportICSPageState extends State<ImportICSPage> {
                 const SizedBox(height: 16),
                 Text(
                   failed
-                      ? 'The selected .ics file has no tasks.'
-                      : 'Select an .ics file to import tasks from a calendar export.',
+                      ? context.l10n.screensIcsFileHasNoTasks
+                      : context.l10n.screensIcsSelectHint,
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 14, color: colors.muted),
                 ),
@@ -163,7 +176,10 @@ class _ImportICSPageState extends State<ImportICSPage> {
                 else
                   _PillButton(
                     icon: Icons.file_upload,
-                    label: failed ? 'Choose another file' : 'Select .ics file',
+                    label:
+                        failed
+                            ? context.l10n.screensIcsChooseAnother
+                            : context.l10n.screensIcsSelectFile,
                     onTap: _handlePickAndParse,
                   ),
               ],
@@ -195,7 +211,7 @@ class _ImportICSPageState extends State<ImportICSPage> {
           children: [
             Expanded(
               child: Text(
-                '${_parsedTasks.length} task${_parsedTasks.length == 1 ? '' : 's'} found',
+                context.l10n.screensIcsTasksFound(_parsedTasks.length),
                 style: bold(16),
               ),
             ),
@@ -221,7 +237,7 @@ class _ImportICSPageState extends State<ImportICSPage> {
                     ),
                     SizedBox(width: 8),
                     Text(
-                      'Choose another file',
+                      context.l10n.screensIcsChooseAnother,
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -244,13 +260,13 @@ class _ImportICSPageState extends State<ImportICSPage> {
         const SizedBox(height: 12),
 
         // Options applied to every imported task
-        Text('Mark these tasks as', style: bold(16)),
+        Text(context.l10n.screensIcsMarkAs, style: bold(16)),
         const SizedBox(height: 12),
         OptionsCard(
           rows: [
             OptionRow(
               icon: Icons.star,
-              label: 'Star these tasks',
+              label: context.l10n.screensIcsStarTasks,
               trailing: AppToggle(
                 value: _isStarred,
                 onChanged: (value) => setState(() => _isStarred = value),
@@ -258,16 +274,17 @@ class _ImportICSPageState extends State<ImportICSPage> {
             ),
             OptionRow(
               icon: Icons.label_outline,
-              label: 'Task category',
+              label: context.l10n.screensIcsCategory,
               trailing: DropChip(
                 value: _selectedCategory,
                 options: db.categories,
+                labelOf: (v) => taskSheetCategoryLabel(context.l10n, v),
                 onChanged: (v) => setState(() => _selectedCategory = v),
               ),
             ),
             OptionRow(
               icon: Icons.notifications,
-              label: 'Remind before',
+              label: context.l10n.screensIcsRemindBefore,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -296,6 +313,7 @@ class _ImportICSPageState extends State<ImportICSPage> {
                   DropChip(
                     value: _selectedRemainderType,
                     options: remainderTypes,
+                    labelOf: (v) => taskSheetReminderTypeLabel(context.l10n, v),
                     onChanged:
                         (v) => setState(() => _selectedRemainderType = v),
                   ),
@@ -304,10 +322,11 @@ class _ImportICSPageState extends State<ImportICSPage> {
             ),
             OptionRow(
               icon: Icons.repeat,
-              label: 'Repeat',
+              label: context.l10n.screensIcsRepeat,
               trailing: DropChip(
                 value: _selectedRepeatType,
                 options: repeatTypes,
+                labelOf: (v) => repeatTypeLabel(v, context.l10n),
                 onChanged: (v) => setState(() => _selectedRepeatType = v),
               ),
             ),
@@ -317,7 +336,7 @@ class _ImportICSPageState extends State<ImportICSPage> {
 
         // Priority
         Text(
-          'Task priority',
+          context.l10n.screensIcsPriority,
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
@@ -331,7 +350,7 @@ class _ImportICSPageState extends State<ImportICSPage> {
               if (i > 0) const SizedBox(width: 8),
               Expanded(
                 child: SheetChip(
-                  label: priorityTypes[i],
+                  label: _priorityLabel(context.l10n, priorityTypes[i]),
                   selected: _selectedPriority == priorityTypes[i],
                   dotColor: _priorityDot(priorityTypes[i]),
                   center: true,
@@ -347,7 +366,7 @@ class _ImportICSPageState extends State<ImportICSPage> {
 
         _PillButton(
           icon: Icons.check_circle,
-          label: 'Import to Tasks',
+          label: context.l10n.screensIcsImport,
           onTap: _handleImport,
         ),
       ],
@@ -444,7 +463,7 @@ class _ParsedTaskCard extends StatelessWidget {
                 Icon(Icons.calendar_today, size: 14, color: muted),
                 const SizedBox(width: 6),
                 Text(
-                  'Due: ${task['dueDate']}',
+                  context.l10n.screensIcsDue('${task['dueDate']}'),
                   style: TextStyle(fontSize: 13, color: muted),
                 ),
               ],

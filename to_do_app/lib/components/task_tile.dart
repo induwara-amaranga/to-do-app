@@ -1,9 +1,11 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:lottie/lottie.dart';
 import 'package:to_do_app/components/create_task_sheet.dart';
 import 'package:to_do_app/models/settings.dart';
+import 'package:to_do_app/models/types.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
@@ -26,6 +28,15 @@ class RepeatInfo {
     required this.streak,
     required this.recent,
   });
+
+  /// Just the rule, for a row standing for one occurrence of [t].
+  static RepeatInfo summaryOf(Task t) => RepeatInfo(
+    summary: RepeatSeries.describe(t),
+    nextLocal: null,
+    missed: 0,
+    streak: 0,
+    recent: const [],
+  );
 
   /// Null for one-off tasks.
   static RepeatInfo? of(Task t) {
@@ -57,6 +68,11 @@ class TaskTile extends StatefulWidget {
   final String taskPriority;
   final String repeatType;
   final RepeatInfo? repeatInfo;
+
+  /// The date the edit sheet and Star start from, when the row shows another
+  /// date than the task's own (a row for one occurrence of a series).
+  final DateTime? editDueDate;
+  final DateTime? editDueTime;
   final String? rrule;
   final String source;
   final int remainderAmount;
@@ -97,6 +113,8 @@ class TaskTile extends StatefulWidget {
     this.taskPriority = "Low",
     this.repeatType = "daily",
     this.repeatInfo,
+    this.editDueDate,
+    this.editDueTime,
     this.rrule,
     this.remainderAmount = 0,
     this.remainderType = "minutes",
@@ -113,7 +131,6 @@ class TaskTile extends StatefulWidget {
 
 class _TaskTileState extends State<TaskTile> {
   late bool _completed; // For animation when marking as completed
-  bool _isExpanded = false;
   bool _removeTile = false;
 
   // One shared player for every tile. A per-tile `AudioPlayer()` field holds a
@@ -155,218 +172,252 @@ class _TaskTileState extends State<TaskTile> {
     }
   }
 
+  /// Ticking or unticking: show the new state first, then hand it to the
+  /// list after the animation so the tile leaves smoothly.
+  Future<void> _onCheck(bool? value) async {
+    final done = value == true;
+    widget.disableCompleted.call();
+    setState(() {
+      _completed = done;
+      _removeTile = true;
+    });
+    if (done) {
+      if (widget.playCompletionTone) _playCheckSound();
+      if (widget.playCompletionAnimation) _playStarAnimation();
+    }
+    await Future.delayed(const Duration(milliseconds: 1000));
+    widget.onChanged?.call(widget.index, value);
+    widget.disableCompleted.call();
+  }
+
+  Color _priorityColor(AppColors colors) {
+    switch (widget.taskPriority.toLowerCase()) {
+      case 'high':
+        return colors.priorityHigh;
+      case 'medium':
+        return colors.priorityMedium;
+      default:
+        return colors.priorityLow;
+    }
+  }
+
+  /// "9:00 AM", "Tomorrow", "12 Jan · 9:00 AM": the due day is left out when
+  /// it is today, since the list is already grouped by day.
+  String? _dueLabel(AppLocalizations l) {
+    final date = widget.dueDate;
+    if (date == null) return null;
+    final local = DateTimeUtilsHelper.toLocalUsingTz(
+      DateTimeUtilsHelper.combineDateAndTime(date, widget.dueTime),
+    );
+    final now = DateTime.now();
+    final diff =
+        DateTime(
+          local.year,
+          local.month,
+          local.day,
+        ).difference(DateTime(now.year, now.month, now.day)).inDays;
+    final day = switch (diff) {
+      0 => null,
+      1 => l.tomorrow,
+      -1 => l.taskListYesterday,
+      _ => DateTimeUtilsHelper.displayDayMonth(local, widget.settings),
+    };
+    final time =
+        widget.dueTime != null
+            ? DateTimeUtilsHelper.displayTime(local, widget.settings)
+            : null;
+    if (day != null && time != null) return '$day · $time';
+    return day ?? time;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: AnimatedSize(
-        //alignment: Alignment.topCenter,
-        clipBehavior: Clip.none,
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOutCubic, // super smooth easing
-        //animationStyle: AnimationStyle(curve: Curves.easeInOutCubic),
-        child: Container(
-          width: _removeTile ? 360 : double.infinity,
-          //height: 85,
-          //margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          //padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.secondary,
-            borderRadius: BorderRadius.circular(15),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 5,
-                offset: const Offset(0, 3),
+    final colors = context.appColors;
+    final scheme = Theme.of(context).colorScheme;
+    final l = context.l10n;
+    final due = _dueLabel(l);
+    final hasCategory =
+        widget.taskCategory.isNotEmpty && widget.taskCategory != 'None';
+    final showPriority = const {
+      'high',
+      'medium',
+    }.contains(widget.taskPriority.toLowerCase());
+    final subtasks = widget.initialSubtasks ?? const [];
+    final doneSubtasks = subtasks.where((s) => s['completed'] == true).length;
+    final metaStyle = TextStyle(fontSize: 12.5, color: colors.muted);
+
+    final meta = <Widget>[
+      if (due != null) Text(due, style: metaStyle),
+      if (hasCategory) Text(taskSheetCategoryLabel(context.l10n, widget.taskCategory), style: metaStyle),
+      if (showPriority)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _priorityColor(colors),
               ),
-            ],
-          ),
-          child: Slidable(
-            endActionPane: ActionPane(
-              motion: const StretchMotion(),
-              children: [
-                SlidableAction(
-                  onPressed:
-                      (context) => widget.deleteFunction?.call(widget.index),
-                  icon: Icons.delete,
-                  backgroundColor: Colors.red.shade300,
-                  borderRadius: BorderRadius.circular(12),
-                  //padding: const EdgeInsets.symmetric(vertical: 50),
-                ),
-              ],
             ),
-            child: Material(
-              color: Theme.of(context).colorScheme.secondary,
-              borderRadius: BorderRadius.circular(15),
-              child: ExpansionTile(
-                initiallyExpanded: _isExpanded,
-                onExpansionChanged:
-                    (expanded) => setState(() => _isExpanded = expanded),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
+            const SizedBox(width: 4),
+            Text(
+              TaskListLabels.priority(l, widget.taskPriority),
+              style: metaStyle,
+            ),
+          ],
+        ),
+      if (subtasks.isNotEmpty)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.checklist_rounded, size: 13, color: colors.muted),
+            const SizedBox(width: 3),
+            Text('$doneSubtasks/${subtasks.length}', style: metaStyle),
+          ],
+        ),
+      if (widget.taskNote.isNotEmpty)
+        Icon(Icons.notes_rounded, size: 14, color: colors.muted),
+    ];
+
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 400),
+      opacity: _removeTile ? 0.4 : 1,
+      child: Slidable(
+        endActionPane: ActionPane(
+          motion: const StretchMotion(),
+          children: [
+            SlidableAction(
+              onPressed: (context) => widget.deleteFunction?.call(widget.index),
+              icon: Icons.delete,
+              backgroundColor: Colors.red.shade300,
+            ),
+          ],
+        ),
+        child: Material(
+          color: scheme.surface,
+          child: Semantics(
+            onLongPressHint: context.l10n.a11yMoreOptions,
+            child: InkWell(
+              onTap: () => _handleMenuSelection('Edit'),
+              onLongPress: _showActions,
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: colors.outline.withValues(alpha: 0.7),
+                    ),
+                  ),
                 ),
-                collapsedShape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                tilePadding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-                childrenPadding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-                title: Row(
+                padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Stack(
+                      clipBehavior: Clip.none,
                       children: [
-                        InkWell(
-                          borderRadius: BorderRadius.circular(
-                            4,
-                          ), // optional, matches checkbox
-                          onTap: () {
-                            bool newValue = !widget.taskCompleted;
-                            setState(() {
-                              // widget.taskCompleted = newValue;
-                            });
-                            widget.onChanged?.call(widget.index, newValue);
-                          },
-                          child: Checkbox(
-                            value: _completed,
-                            side: BorderSide(
-                              color: context.appColors.muted,
-                              width: 2,
+                        // One node for screen readers: the checkbox role with
+                        // the task's name and state.
+                        MergeSemantics(
+                          child: Semantics(
+                            label:
+                                _completed
+                                    ? context.l10n.a11yTaskDone(widget.taskName)
+                                    : context.l10n.a11yTaskOpen(
+                                      widget.taskName,
+                                    ),
+                            hint:
+                                _completed
+                                    ? context.l10n.a11yMarkNotDone
+                                    : context.l10n.a11yMarkDone,
+                            child: Checkbox(
+                              value: _completed,
+                              shape: const CircleBorder(),
+                              side: BorderSide(
+                                color:
+                                    showPriority
+                                        ? _priorityColor(colors)
+                                        : colors.muted,
+                                width: 2,
+                              ),
+                              activeColor: colors.accent,
+                              checkColor: colors.onAccent,
+                              onChanged: _onCheck,
                             ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                            onChanged: (value) async {
-                              if (value == true) {
-                                widget.disableCompleted.call();
-                                // 1️⃣ Update local state immediately so checkmark is visible
-                                setState(() {
-                                  _completed =
-                                      true; // create this local variable below
-                                  _removeTile = true;
-                                });
-                                if (widget.playCompletionTone) {
-                                  _playCheckSound();
-                                }
-                                if (widget.playCompletionAnimation) {
-                                  _playStarAnimation();
-                                }
-
-                                // 2️⃣ Wait for UI to repaint
-                                await Future.delayed(
-                                  const Duration(milliseconds: 1000),
-                                );
-
-                                // 3️⃣ Then call parent to actually remove the tile
-                                widget.onChanged?.call(widget.index, value);
-                                widget.disableCompleted.call();
-                              } else {
-                                widget.disableCompleted.call();
-                                // 1️⃣ Update local state immediately so checkmark is visible
-                                setState(() {
-                                  _completed =
-                                      false; // create this local variable below
-                                  //widget.taskCompleted = false;
-                                  _removeTile = true;
-                                });
-
-                                // 2️⃣ Wait for UI to repaint
-                                await Future.delayed(
-                                  const Duration(milliseconds: 1000),
-                                );
-
-                                // 3️⃣ Then call parent to actually remove the tile
-                                widget.onChanged?.call(widget.index, value);
-                                widget.disableCompleted.call();
-                              }
-                            },
-
-                            activeColor:
-                                Theme.of(context).colorScheme.onSecondary,
                           ),
                         ),
                         if (_showStars)
                           Positioned(
                             top: -22,
                             left: -22,
-                            child: Lottie.asset(
-                              'assets/lottie/Success1.json',
-                              width: 100,
-                              height: 80,
-                              repeat: false,
-                              onLoaded: (composition) {
-                                // Optionally handle when the animation is loaded
-                              },
+                            child: IgnorePointer(
+                              child: Lottie.asset(
+                                'assets/lottie/Success1.json',
+                                width: 100,
+                                height: 80,
+                                repeat: false,
+                              ),
                             ),
                           ),
                       ],
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 4),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.taskName,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface,
-                              fontSize: 18,
-                              decoration:
-                                  _completed
-                                      ? TextDecoration.lineThrough
-                                      : TextDecoration.none,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.taskName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                                height: 1.25,
+                                color:
+                                    _completed
+                                        ? colors.muted
+                                        : scheme.onSurface,
+                                decoration:
+                                    _completed
+                                        ? TextDecoration.lineThrough
+                                        : TextDecoration.none,
+                              ),
                             ),
-                          ),
-                          if (widget.repeatInfo != null)
-                            _RepeatStrip(
-                              info: widget.repeatInfo!,
-                              settings: widget.settings,
-                            ),
-                        ],
+                            if (meta.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 3),
+                                child: Wrap(
+                                  spacing: 10,
+                                  runSpacing: 2,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: meta,
+                                ),
+                              ),
+                            if (widget.repeatInfo != null)
+                              _RepeatStrip(
+                                info: widget.repeatInfo!,
+                                settings: widget.settings,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                     if (widget.isStarred)
-                      Icon(Icons.star, color: context.appColors.accent),
-                    PopupMenuButton<String>(
-                      borderRadius: BorderRadius.circular(20),
-                      icon: const Icon(Icons.more_vert),
-                      onSelected: _handleMenuSelection,
-                      itemBuilder:
-                          (context) => [
-                            PopupMenuItem(
-                              value: 'Star',
-                              child:
-                                  widget.isStarred
-                                      ? const Text('Unstar')
-                                      : const Text('Star'),
-                            ),
-                            const PopupMenuItem(
-                              value: 'Edit',
-                              child: Text('Edit'),
-                            ),
-                            if (widget.onSplitIntoSteps != null)
-                              const PopupMenuItem(
-                                value: 'Split',
-                                child: Text('Split into steps'),
-                              ),
-                            if (widget.onSaveAsTemplate != null)
-                              const PopupMenuItem(
-                                value: 'Template',
-                                child: Text('Save as template'),
-                              ),
-                          ],
-                    ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12, left: 8),
+                        child: Icon(
+                          Icons.star_rounded,
+                          size: 20,
+                          color: colors.accent,
+                          semanticLabel: context.l10n.a11yStarred,
+                        ),
+                      ),
                   ],
                 ),
-                // The details (timezone conversion + two date formats) are
-                // only computed when the tile is actually expanded, not on
-                // every build of every collapsed tile in the list.
-                children: [
-                  Builder(builder: (context) => _buildDetails(context)),
-                ],
               ),
             ),
           ),
@@ -375,107 +426,79 @@ class _TaskTileState extends State<TaskTile> {
     );
   }
 
-  Widget _buildDetails(BuildContext context) {
-    final localTime = DateTimeUtilsHelper.toLocalUsingTz(
-      DateTimeUtilsHelper.combineDateAndTime(widget.dueDate, widget.dueTime),
-    );
-    return GestureDetector(
-      onTap:
-          () => showModalBottomSheet(
-            isScrollControlled: true,
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            backgroundColor: Colors.transparent,
-            context: context,
-            builder:
-                (context) => CreateTaskSheet(
-                  isStarred: widget.isStarred,
-                  taskName: widget.taskName,
-                  taskNote: widget.taskNote,
-                  initialSubtasks: widget.initialSubtasks ?? [],
-                  buttonText: "Save changes",
-
-                  initialCategory: widget.taskCategory,
-                  initialPriority: widget.taskPriority,
-                  initialRepeatType: widget.repeatType,
-                  initialRrule: widget.rrule,
-                  initialRemainderAmount: widget.remainderAmount,
-                  initialRemainderType: widget.remainderType,
-                  initialDueDate: widget.dueDate,
-                  initialDueTime: widget.dueTime,
-
-                  onSave: (taskDetails) {
-                    if (widget.onEdit != null) {
-                      widget.onEdit!(widget.index, taskDetails);
-                    }
-                  },
-                  repeatTypes: widget.repeatTypes,
-                  priorityTypes: widget.priorityTypes,
-                  remainderTypes: widget.remainderTypes,
-                  categoryTypes: widget.categoryTypes,
-                ),
-          ),
-      child: Column(
-        children: [
-          const Divider(),
-          Text(
-            "Source : ${widget.source}",
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          if (widget.taskNote.isNotEmpty)
-            ListTile(
-              leading: const Icon(Icons.note_outlined),
-              title: Text(widget.taskNote),
-            ),
-          if (widget.dueDate != null)
-            ListTile(
-              leading: const Icon(Icons.calendar_today),
-              title: Text(
-                "Due Date: ${DateTimeUtilsHelper.displayDateNumeric(localTime, widget.settings)}",
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
+  /// Long-press: the actions that used to sit behind the ⋮ button.
+  void _showActions() {
+    showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder:
+          (sheetContext) => SafeArea(
+            // Scrolls on short screens (landscape) instead of overflowing.
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                    child: Text(
+                      widget.taskName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(sheetContext).textTheme.titleMedium,
+                    ),
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      widget.isStarred
+                          ? Icons.star_outline_rounded
+                          : Icons.star_rounded,
+                    ),
+                    title: Text(
+                      widget.isStarred
+                          ? context.l10n.unstar
+                          : context.l10n.star,
+                    ),
+                    onTap: () => Navigator.pop(sheetContext, 'Star'),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.edit_outlined),
+                    title: Text(context.l10n.edit),
+                    onTap: () => Navigator.pop(sheetContext, 'Edit'),
+                  ),
+                  if (widget.onSplitIntoSteps != null)
+                    ListTile(
+                      leading: const Icon(Icons.call_split_rounded),
+                      title: Text(context.l10n.splitIntoSteps),
+                      onTap: () => Navigator.pop(sheetContext, 'Split'),
+                    ),
+                  if (widget.onSaveAsTemplate != null)
+                    ListTile(
+                      leading: const Icon(Icons.bookmark_add_outlined),
+                      title: Text(context.l10n.saveAsTemplate),
+                      onTap: () => Navigator.pop(sheetContext, 'Template'),
+                    ),
+                  if (widget.deleteFunction != null)
+                    ListTile(
+                      leading: Icon(
+                        Icons.delete_outline,
+                        color: Colors.red.shade400,
+                      ),
+                      title: Text(
+                        MaterialLocalizations.of(context).deleteButtonTooltip,
+                        style: TextStyle(color: Colors.red.shade400),
+                      ),
+                      onTap: () => Navigator.pop(sheetContext, 'Delete'),
+                    ),
+                ],
               ),
             ),
-          if (widget.dueTime != null)
-            ListTile(
-              leading: const Icon(Icons.access_time),
-              title: Text(
-                "Due Time: ${DateTimeUtilsHelper.displayTime(localTime, widget.settings)}",
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ),
-          ListTile(
-            leading: const Icon(Icons.flag),
-            title: Text(
-              "Priority: ${widget.taskPriority}",
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-            ),
           ),
-          ListTile(
-            leading: const Icon(Icons.category),
-            title: Text(
-              "Category: ${widget.taskCategory}",
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.repeat),
-            title: Text(
-              "Repeat: ${widget.repeatInfo?.summary ?? widget.repeatType}",
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-            ),
-          ),
-        ],
-      ),
-    );
+    ).then((value) {
+      if (value == null || !mounted) return;
+      if (value == 'Delete') return widget.deleteFunction?.call(widget.index);
+      _handleMenuSelection(value);
+    });
   }
 
   void _handleMenuSelection(String value) {
@@ -486,8 +509,12 @@ class _TaskTileState extends State<TaskTile> {
         'isStarred': (!widget.isStarred).toString(),
         'taskName': widget.taskName,
         'taskNote': widget.taskNote,
-        'dueDate': DateTimeUtilsHelper.formatDate(widget.dueDate),
-        'dueTime': DateTimeUtilsHelper.formatTime(widget.dueTime),
+        'dueDate': DateTimeUtilsHelper.formatDate(
+          widget.editDueDate ?? widget.dueDate,
+        ),
+        'dueTime': DateTimeUtilsHelper.formatTime(
+          widget.editDueDate != null ? widget.editDueTime : widget.dueTime,
+        ),
         'taskCategory': widget.taskCategory,
         'taskPriority': widget.taskPriority,
         'repeatType': widget.repeatType,
@@ -499,7 +526,9 @@ class _TaskTileState extends State<TaskTile> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${widget.taskName} was ${!widget.isStarred ? "starred" : "unstarred"}',
+            !widget.isStarred
+                ? context.l10n.taskListStarred(widget.taskName)
+                : context.l10n.taskListUnstarred(widget.taskName),
           ),
         ),
       );
@@ -517,16 +546,19 @@ class _TaskTileState extends State<TaskTile> {
               taskName: widget.taskName,
               taskNote: widget.taskNote,
               initialSubtasks: widget.initialSubtasks ?? [],
-              buttonText: "Save changes",
+              buttonText: context.l10n.saveChanges,
 
               initialCategory: widget.taskCategory,
               initialPriority: widget.taskPriority,
               initialRepeatType: widget.repeatType,
-                  initialRrule: widget.rrule,
+              initialRrule: widget.rrule,
               initialRemainderAmount: widget.remainderAmount,
               initialRemainderType: widget.remainderType,
-              initialDueDate: widget.dueDate,
-              initialDueTime: widget.dueTime,
+              initialDueDate: widget.editDueDate ?? widget.dueDate,
+              initialDueTime:
+                  widget.editDueDate != null
+                      ? widget.editDueTime
+                      : widget.dueTime,
 
               onSave: (taskDetails) {
                 if (widget.onEdit != null) {
@@ -543,7 +575,6 @@ class _TaskTileState extends State<TaskTile> {
   }
 }
 
-
 /// The strip under a repeating task's name: one card per series instead of
 /// a stack of copies.
 class _RepeatStrip extends StatelessWidget {
@@ -551,13 +582,13 @@ class _RepeatStrip extends StatelessWidget {
   final AppSettings settings;
   const _RepeatStrip({required this.info, required this.settings});
 
-  String _nextLabel(DateTime d) {
+  String _nextLabel(AppLocalizations l, DateTime d) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(d.year, d.month, d.day);
     final diff = day.difference(today).inDays;
-    if (diff == 0) return 'Today';
-    if (diff == 1) return 'Tomorrow';
+    if (diff == 0) return l.today;
+    if (diff == 1) return l.tomorrow;
     return DateTimeUtilsHelper.displayDayMonth(d, settings);
   }
 
@@ -565,29 +596,34 @@ class _RepeatStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final scheme = Theme.of(context).colorScheme;
-    Widget chip(String text, {Color? bg, Color? fg, IconData? icon}) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg ?? scheme.surface.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 12, color: fg ?? colors.accent),
-            const SizedBox(width: 4),
-          ],
-          Flexible(
-            child: Text(
-              text,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, color: fg ?? scheme.onSurface),
-            ),
+    final l = context.l10n;
+    Widget chip(String text, {Color? bg, Color? fg, IconData? icon}) =>
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: bg ?? scheme.surface.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(12),
           ),
-        ],
-      ),
-    );
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 12, color: fg ?? colors.accent),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  text,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: fg ?? scheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
 
     return Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -597,10 +633,11 @@ class _RepeatStrip extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           chip(info.summary, icon: Icons.repeat, fg: colors.accent),
-          if (info.nextLocal != null) chip('Next: ${_nextLabel(info.nextLocal!)}'),
+          if (info.nextLocal != null)
+            chip(l.taskListNext(_nextLabel(l, info.nextLocal!))),
           if (info.missed > 0)
             chip(
-              '${info.missed} missed',
+              l.taskListMissedCount(info.missed),
               bg: Colors.red.withValues(alpha: 0.15),
               fg: Colors.red.shade400,
             ),
@@ -621,16 +658,17 @@ class _RepeatStrip extends StatelessWidget {
                         OccurrenceStatus.pending => Colors.transparent,
                       },
                       border: Border.all(
-                        color: st == OccurrenceStatus.pending
-                            ? colors.muted
-                            : Colors.transparent,
+                        color:
+                            st == OccurrenceStatus.pending
+                                ? colors.muted
+                                : Colors.transparent,
                       ),
                     ),
                   ),
                 if (info.streak > 1) ...[
                   const SizedBox(width: 4),
                   Text(
-                    '${info.streak} streak',
+                    l.taskListStreak(info.streak),
                     style: TextStyle(fontSize: 11, color: colors.muted),
                   ),
                 ],

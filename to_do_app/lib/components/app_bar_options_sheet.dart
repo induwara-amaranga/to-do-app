@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/components/edit_categories_dialog.dart';
 import 'package:to_do_app/components/task_filter.dart';
@@ -98,10 +99,7 @@ class AppBarOptionsSheet extends StatelessWidget {
     final currentSort = context.watch<SortingProvider>().mode;
     final currentGroup = context.watch<GroupingProvider>().mode;
 
-    String groupLabel(GroupingMode mode) {
-      final rawName = mode.toString().split('.').last;
-      return rawName == 'Default' ? 'Default' : 'By ${rawName.toLowerCase()}';
-    }
+    final l = context.l10n;
 
     return Container(
       constraints: BoxConstraints(
@@ -133,7 +131,7 @@ class AppBarOptionsSheet extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
               child: Text(
-                "View options",
+                l.viewOptions,
                 style: TextStyle(
                   fontFamily: 'Manrope',
                   fontSize: 20,
@@ -144,22 +142,22 @@ class AppBarOptionsSheet extends StatelessWidget {
             ),
 
             _ChipGroup(
-              title: "SORT BY",
+              title: context.l10n.sortBy,
               children: [
                 for (final mode in SortingMode.values)
                   _OptionChip(
-                    label: mode.displayName,
+                    label: mode.label(l),
                     selected: currentSort == mode,
                     onTap: () => context.read<SortingProvider>().setMode(mode),
                   ),
               ],
             ),
             _ChipGroup(
-              title: "GROUP BY",
+              title: context.l10n.groupBy,
               children: [
                 for (final mode in GroupingMode.values)
                   _OptionChip(
-                    label: groupLabel(mode),
+                    label: mode.label(l),
                     selected: currentGroup == mode,
                     onTap: () => context.read<GroupingProvider>().setMode(mode),
                   ),
@@ -175,26 +173,26 @@ class AppBarOptionsSheet extends StatelessWidget {
                 children: [
                   _ActionRow(
                     icon: Icons.filter_list_rounded,
-                    title: "Filter tasks",
+                    title: context.l10n.filterTasks,
                     onTap: () => _showFilter(context),
                   ),
                   const SizedBox(height: 2),
                   _ActionRow(
                     icon: Icons.label_outline_rounded,
-                    title: "Manage categories",
+                    title: context.l10n.manageCategories,
                     onTap: () => _showCategories(context),
                   ),
                   const SizedBox(height: 2),
                   _ActionRow(
                     icon: Icons.schedule_rounded,
-                    title: "Saved timetables",
+                    title: context.l10n.savedTimetables,
                     onTap:
                         () => _navigateTo(context, const SavedTimetablesPage()),
                   ),
                   const SizedBox(height: 2),
                   _ActionRow(
                     icon: Icons.sync_rounded,
-                    title: "Sync with calendar",
+                    title: context.l10n.syncWithCalendar,
                     onTap: () => _navigateTo(context, CalenderSyncPage(db: db)),
                   ),
                 ],

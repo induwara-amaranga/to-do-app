@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/components/app_toggle.dart';
 import 'package:to_do_app/components/last_synced_label.dart';
 import 'package:to_do_app/themes/app_colors.dart';
@@ -100,7 +101,7 @@ class SyncProviderCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Enable sync',
+                    context.l10n.syncEnableSync,
                     style: TextStyle(fontSize: 16, color: onSurface),
                   ),
                 ),
@@ -146,7 +147,7 @@ class SyncProviderCard extends StatelessWidget {
                       ),
                     ),
                     icon: const Icon(Icons.tune, size: 16),
-                    label: const Text('Manage'),
+                    label: Text(context.l10n.syncManage),
                   ),
                 ],
               ),

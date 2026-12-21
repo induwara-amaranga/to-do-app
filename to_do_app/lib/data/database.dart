@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:hive/hive.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:to_do_app/models/calendar_event.dart';
@@ -6,6 +7,7 @@ import 'package:to_do_app/models/settings.dart';
 import 'package:to_do_app/models/sub_task.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/models/task_template.dart';
+import 'package:to_do_app/models/sticky_note.dart';
 import 'package:to_do_app/sync/recurrence.dart';
 import 'package:to_do_app/sync/repeat_series.dart';
 import 'package:to_do_app/sync/sync_models.dart';
@@ -78,7 +80,17 @@ class ToDoDataBase {
   /// Bumped by every write to the task or calendar boxes. Screens and caches
   /// compare it with the value they last saw to know their data went stale
   /// (e.g. a page left on the back stack while another page edited tasks).
-  int dataRevision = 0;
+  int get dataRevision => _dataRevision;
+  set dataRevision(int v) {
+    _dataRevision = v;
+    onChanged?.call();
+  }
+
+  int _dataRevision = 0;
+
+  /// Called after every task or calendar write and every settings save. The
+  /// app uses it to redraw the home-screen widgets.
+  void Function()? onChanged;
 
   Box<Task> get _tasksBox => Hive.box<Task>(_boxTasks);
   Box<CalendarEvent> get _localCalBox => Hive.box<CalendarEvent>(_boxLocalCal);
@@ -231,6 +243,8 @@ class ToDoDataBase {
     final task = toDoList[index];
     if (task.id.isEmpty) task.id = _uuid.v4();
     task.updatedAt = DateTime.now().toUtc().toIso8601String();
+    // No box: widget tests that render screens over an in-memory list.
+    if (!Hive.isBoxOpen(_boxTasks)) return;
     if (!_orderFits(index) && !_assignOrderAt(index)) return saveToDoList();
     await _tasksBox.put(task.id, task);
   }
@@ -349,7 +363,11 @@ class ToDoDataBase {
 
   void saveHidingCategories() =>
       _metaBox.put('hidingCategories', hidingCategories);
-  void saveSettings() => _metaBox.put('settings', settings.toMap());
+  void saveSettings() {
+    _metaBox.put('settings', settings.toMap());
+    onChanged?.call();
+  }
+
   void saveSyncToCalendars() =>
       _metaBox.put('syncToCalendars', syncToCalendars);
 
@@ -427,7 +445,8 @@ class ToDoDataBase {
 
   /// Ask for the phone's fingerprint, face or screen lock when the app
   /// opens (Settings › Data & privacy › App lock).
-  bool get appLock => Hive.isBoxOpen(_boxMeta) && _metaBox.get('appLock') == true;
+  bool get appLock =>
+      Hive.isBoxOpen(_boxMeta) && _metaBox.get('appLock') == true;
   set appLock(bool on) => _metaBox.put('appLock', on);
 
   // ─── Recently deleted ────────────────────────────────────────────────
@@ -440,8 +459,12 @@ class ToDoDataBase {
   /// The bin, newest first. Empty when the data isn't open (widget tests).
   List<DeletedTask> get deletedTasks {
     if (!Hive.isBoxOpen(_boxBin)) return [];
-    final all = _binBox.values.map(DeletedTask.fromMap).whereType<DeletedTask>().toList()
-      ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+    final all =
+        _binBox.values
+            .map(DeletedTask.fromMap)
+            .whereType<DeletedTask>()
+            .toList()
+          ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     return all;
   }
 
@@ -476,9 +499,9 @@ class ToDoDataBase {
   /// Removes entries older than [binDays] days. Returns how many.
   Future<int> purgeBin({DateTime? nowUtc}) async {
     if (!Hive.isBoxOpen(_boxBin)) return 0;
-    final cutoff = (nowUtc ?? DateTime.now())
-        .toUtc()
-        .subtract(const Duration(days: binDays));
+    final cutoff = (nowUtc ?? DateTime.now()).toUtc().subtract(
+      const Duration(days: binDays),
+    );
     final doomed = <dynamic>[];
     for (final key in _binBox.keys) {
       final d = DeletedTask.fromMap(_binBox.get(key));
@@ -503,9 +526,10 @@ class ToDoDataBase {
     await _binBox.delete(taskId);
     final existing = toDoList.where((t) => t.id == taskId).firstOrNull;
     if (existing != null) return existing;
-    final task = entry.task
-      ..notificationIds = []
-      ..remoteEventIds = ['', '', ''];
+    final task =
+        entry.task
+          ..notificationIds = []
+          ..remoteEventIds = ['', '', ''];
     pendingDeleteIds.remove(taskId);
     final stale = links.values.where((l) => l.taskId == taskId).toList();
     for (final l in stale) {
@@ -530,10 +554,109 @@ class ToDoDataBase {
   void saveTaskTemplates(List<TaskTemplate> templates) =>
       _metaBox.put('taskTemplates', [for (final t in templates) t.toMap()]);
 
-  void addTaskTemplate(TaskTemplate t) => saveTaskTemplates([t, ...taskTemplates]);
+  void addTaskTemplate(TaskTemplate t) =>
+      saveTaskTemplates([t, ...taskTemplates]);
 
   void removeTaskTemplate(String id) =>
       saveTaskTemplates(taskTemplates.where((t) => t.id != id).toList());
+
+  // ─── Notification prompt ─────────────────────────────────────────────
+
+  bool _notificationPromptDeclinedMemory = false;
+
+  /// The user answered "Not Now" (or the system prompt with Deny) when a
+  /// task's reminder asked for notification permission. Adding or editing
+  /// tasks then stops asking; turning on a notification feature in Settings
+  /// still asks.
+  bool get notificationPromptDeclined =>
+      Hive.isBoxOpen(_boxMeta)
+          ? _metaBox.get('notificationPromptDeclined') == true
+          : _notificationPromptDeclinedMemory;
+
+  set notificationPromptDeclined(bool value) {
+    _notificationPromptDeclinedMemory = value;
+    if (Hive.isBoxOpen(_boxMeta)) {
+      _metaBox.put('notificationPromptDeclined', value);
+    }
+  }
+
+  /// Set once every reminder has been scheduled again after the
+  /// exact-alarm fix (reminders made before it may never have been set).
+  bool get remindersRebuilt =>
+      Hive.isBoxOpen(_boxMeta) && _metaBox.get('remindersRebuiltV1') == true;
+
+  set remindersRebuilt(bool value) {
+    if (Hive.isBoxOpen(_boxMeta)) _metaBox.put('remindersRebuiltV1', value);
+  }
+
+  // ─── Sticky notes ────────────────────────────────────────────────────
+
+  /// Kept in memory as well, so screens and widget tests without an open
+  /// Hive box still work; written to the meta box when it is open.
+  List<StickyNote>? _stickyNotes;
+
+  /// Bumped on every change, so the pinned-notes strip on the task list and
+  /// the notes page rebuild.
+  final ValueNotifier<int> stickyNotesRevision = ValueNotifier(0);
+
+  /// All notes, newest first.
+  List<StickyNote> get stickyNotes {
+    // Read from disk the first time the box is open. A list built before
+    // that (no box: widget tests) must not stand in for what is stored, or
+    // the next save would overwrite the saved notes.
+    if (!_stickyNotesFromDisk && Hive.isBoxOpen(_boxMeta)) {
+      final raw = _metaBox.get('stickyNotes');
+      _stickyNotes =
+          raw is List
+              ? raw.map(StickyNote.fromMap).whereType<StickyNote>().toList()
+              : [];
+      _stickyNotesFromDisk = true;
+    }
+    return List.unmodifiable(_stickyNotes ??= []);
+  }
+
+  bool _stickyNotesFromDisk = false;
+
+  List<StickyNote> get pinnedStickyNotes =>
+      stickyNotes.where((n) => n.pinned && !n.isEmpty).toList();
+
+  void _saveStickyNotes(List<StickyNote> notes) {
+    _stickyNotes = notes;
+    if (Hive.isBoxOpen(_boxMeta)) {
+      _metaBox.put('stickyNotes', [for (final n in notes) n.toMap()]);
+    }
+    stickyNotesRevision.value++;
+  }
+
+  /// Adds [note] first, or replaces the note with the same id in place.
+  void putStickyNote(StickyNote note) {
+    final notes = [...stickyNotes];
+    final i = notes.indexWhere((n) => n.id == note.id);
+    if (i < 0) {
+      notes.insert(0, note);
+    } else {
+      notes[i] = note;
+    }
+    _saveStickyNotes(notes);
+  }
+
+  /// Removes the note; returns its position so an Undo can put it back.
+  int removeStickyNote(String id) {
+    final notes = [...stickyNotes];
+    final i = notes.indexWhere((n) => n.id == id);
+    if (i >= 0) {
+      notes.removeAt(i);
+      _saveStickyNotes(notes);
+    }
+    return i;
+  }
+
+  /// Puts a removed note back at [index] (Undo).
+  void restoreStickyNote(StickyNote note, int index) {
+    final notes = [...stickyNotes]..removeWhere((n) => n.id == note.id);
+    notes.insert(index.clamp(0, notes.length), note);
+    _saveStickyNotes(notes);
+  }
 
   // ─── Reminders a sync moved ──────────────────────────────────────────
 
@@ -559,16 +682,18 @@ class ToDoDataBase {
     }
   }
 
-  void saveOneWayCalendars() => _metaBox.put(
-    'oneWayCalendars',
-    [for (final c in oneWayCalendars) c.toMap()],
-  );
+  void saveOneWayCalendars() => _metaBox.put('oneWayCalendars', [
+    for (final c in oneWayCalendars) c.toMap(),
+  ]);
 
   void loadOneWayCalendars() {
     final data = _metaBox.get('oneWayCalendars');
     oneWayCalendars =
         data is List
-            ? data.map(OneWayCalendar.fromMap).whereType<OneWayCalendar>().toList()
+            ? data
+                .map(OneWayCalendar.fromMap)
+                .whereType<OneWayCalendar>()
+                .toList()
             : [];
   }
 
@@ -765,7 +890,8 @@ class ToDoDataBase {
     loadOneWayCalendars();
     loadLinks();
     final pending = _metaBox.get('notificationsToCancel');
-    if (pending is List) notificationsToCancel = pending.whereType<int>().toList();
+    if (pending is List)
+      notificationsToCancel = pending.whereType<int>().toList();
   }
 
   void clearNotificationsToCancel() {
@@ -827,12 +953,16 @@ class ToDoDataBase {
     if (links.isEmpty) loadLinks();
 
     final repeating = toDoList.where(
-      (t) => RRule.fromRepeatType(t.repeatType) != null || RRule.tryParse(t.rrule) != null,
+      (t) =>
+          RRule.fromRepeatType(t.repeatType) != null ||
+          RRule.tryParse(t.rrule) != null,
     );
     final groups = <String, List<Task>>{};
     for (final t in repeating) {
       final rule = RepeatSeries.ruleOf(t)!;
-      groups.putIfAbsent('${t.name.trim()}|$rule|${t.dueTime}', () => []).add(t);
+      groups
+          .putIfAbsent('${t.name.trim()}|$rule|${t.dueTime}', () => [])
+          .add(t);
     }
 
     final doomed = <Task>{};
@@ -882,7 +1012,10 @@ class ToDoDataBase {
           firstOpen.notificationIds = [];
         }
       } else if (lastDue != null) {
-        final next = RepeatSeries.nextPendingAfter(parent, RepeatSeries.toWall(lastDue));
+        final next = RepeatSeries.nextPendingAfter(
+          parent,
+          RepeatSeries.toWall(lastDue),
+        );
         if (next != null) {
           final u = RepeatSeries.fromWall(next);
           String two(int v) => v.toString().padLeft(2, '0');

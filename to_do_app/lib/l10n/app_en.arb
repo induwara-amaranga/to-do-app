@@ -1,0 +1,1860 @@
+{
+  "@@locale": "en",
+  "appTitle": "To-Do",
+  "addTask": "Add task",
+  "newTask": "New task",
+  "today": "Today",
+  "todaysPlan": "Today's plan",
+  "settings": "Settings",
+  "recentlyDeleted": "Recently deleted",
+  "importIcs": "Import (.ics)",
+  "rateApp": "Rate the app",
+  "shareApp": "Share with friends",
+  "contactSupport": "Contact the support team",
+  "signIn": "Sign In",
+  "tapToSignIn": "Tap to sign in",
+  "navCalendar": "Calendar",
+  "navTasks": "Tasks",
+  "navStatistics": "Statistics",
+  "viewOptions": "View options",
+  "taskDeleted": "Task deleted",
+  "undo": "Undo",
+  "taskMarkedDone": "\"{name}\" marked done",
+  "@taskMarkedDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hide": "Hide",
+  "noTasks": "No tasks",
+  "newTaskFromTemplate": "New task from template",
+  "addedFromTemplate": "Added \"{name}\" from template",
+  "@addedFromTemplate": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarSynced": "Calendar synced successfully",
+  "saveAsTemplate": "Save as template",
+  "templateName": "Template name",
+  "cancel": "Cancel",
+  "save": "Save",
+  "moveTask": "Move \"{name}\"",
+  "@moveTask": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pickDate": "Pick a date…",
+  "nothingPlanned": "Nothing planned. Enjoy your day!",
+  "allToToday": "All to today",
+  "doToday": "Do today",
+  "move": "Move",
+  "sortBy": "SORT BY",
+  "groupBy": "GROUP BY",
+  "filterTasks": "Filter tasks",
+  "manageCategories": "Manage categories",
+  "savedTimetables": "Saved timetables",
+  "syncWithCalendar": "Sync with calendar",
+  "sectionGeneral": "General",
+  "sectionPreferences": "Preferences",
+  "sectionDataPrivacy": "Data & privacy",
+  "sectionAbout": "About",
+  "notificationsReminders": "Notifications & Reminders",
+  "notificationsRemindersSub": "Alerts, ringtones, reminders",
+  "theme": "Theme",
+  "themeSub": "Appearance & colors",
+  "syncCalendar": "Sync Calendar",
+  "syncCalendarSub": "Connect your calendars",
+  "oneWayCalendars": "One-way Calendars",
+  "oneWayCalendarsSub": "Copy tasks to or from a calendar",
+  "syncStatus": "Sync Status",
+  "syncStatusSub": "Last sync, problems, conflicts",
+  "widget": "Widget",
+  "widgetSub": "Home screen widget settings",
+  "dateTime": "Date & Time",
+  "dateTimeSub": "Format, timezone, first day",
+  "completionTone": "Task Completion Tone",
+  "completionToneSub": "Play sound on task done",
+  "completionAnimation": "Task Completion Animation",
+  "completionAnimationSub": "Show confetti animation",
+  "defaultCategory": "Default Category",
+  "defaultCategorySub": "For new tasks",
+  "removePastTasks": "Remove Past Tasks",
+  "removePastTasksSub": "Older past tasks are deleted automatically",
+  "language": "Language",
+  "exportTasks": "Export Tasks",
+  "exportTasksSub": "CSV for spreadsheets, ICS for calendars",
+  "appLock": "App Lock",
+  "appLockSub": "Fingerprint, face or screen lock to open",
+  "about": "About",
+  "widgetAppearance": "Widget Appearance",
+  "widgetStyle": "Widget Style",
+  "widgetContent": "Widget Content",
+  "showCompletedTasks": "Show Completed Tasks",
+  "priorityTasksOnly": "Show Priority Tasks Only",
+  "priorityTasksOnlySub": "Hides low-priority tasks",
+  "numberOfTasks": "Number of Tasks",
+  "tasksToShow": "Tasks to Show",
+  "addToHomeScreen": "Add to home screen",
+  "todayWidget": "Today widget",
+  "todayWidgetSub": "Today's tasks with tick boxes",
+  "quickAddWidget": "AI add widget",
+  "quickAddWidgetSub": "Copy text, then tap: AI turns it into a task",
+  "widgetPinUnsupported": "Your launcher can't add widgets from the app. Long-press the home screen and choose Widgets.",
+  "widgetResizeHint": "To resize a widget, long-press it on the home screen. It shows fewer rows when short and hides times when narrow.",
+  "styleCompact": "Compact",
+  "styleExpanded": "Expanded",
+  "styleMinimal": "Minimal",
+  "widgetLeft": "{count} left",
+  "@widgetLeft": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetNothingDue": "Nothing due today",
+  "widgetAllDone": "All done!",
+  "widgetOverdue": "Overdue",
+  "a11yMarkDone": "Mark as done",
+  "a11yMarkNotDone": "Mark as not done",
+  "a11yTaskDone": "{name}, done",
+  "@a11yTaskDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yTaskOpen": "{name}, not done",
+  "@a11yTaskOpen": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yMoreOptions": "More options",
+  "a11yStarred": "Starred",
+  "a11yOpenMenu": "Open menu",
+  "a11yRepeats": "Repeats",
+  "priorityHigh": "High",
+  "priorityMedium": "Medium",
+  "priorityLow": "Low",
+  "tabAll": "All",
+  "star": "Star",
+  "unstar": "Unstar",
+  "edit": "Edit",
+  "splitIntoSteps": "Split into steps",
+  "addTaskButton": "Add Task",
+  "saveChanges": "Save changes",
+  "tomorrow": "Tomorrow",
+  "inTwoDays": "In 2 days",
+  "nextWeek": "Next week",
+  "stickyNotes": "Sticky notes",
+  "newStickyNote": "New sticky note",
+  "stickyNotesButton": "Sticky notes (tap for a new note, hold for all notes)",
+  "noStickyNotes": "No sticky notes yet",
+  "noStickyNotesHint": "Jot something down. Swipe left and right to move between notes.",
+  "newNote": "New note",
+  "noteHint": "Write something…",
+  "pinToTasks": "Pin to task list",
+  "unpinFromTasks": "Unpin from task list",
+  "notePinned": "Pinned to the task list",
+  "noteUnpinned": "Removed from the task list",
+  "deleteNote": "Delete note",
+  "noteDeleted": "Note deleted",
+  "noteCounter": "{index} of {count}",
+  "@noteCounter": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pinnedNotes": "Pinned notes",
+  "openNote": "Open note: {title}",
+  "@openNote": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "aiAddLabel": "AI add",
+  "aiAddWorking": "Adding “{text}”…",
+  "@aiAddWorking": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "aiAddDone": "Added “{name}”",
+  "@aiAddDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "aiAddDoneWithoutAi": "Added “{name}” (AI unavailable, so it was read without AI)",
+  "@aiAddDoneWithoutAi": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "aiAddNothingCopied": "Nothing copied. Copy some text, then tap AI add.",
+  "screensStatsTitle": "Productivity",
+  "@screensStatsTitle": {
+    "description": "Statistics page title"
+  },
+  "screensStatsNoInsight": "Keep adding and completing tasks to see your productivity insights.",
+  "screensStatsBestDay": "{day} is your most productive day with {count, plural, =1{1 task} other{{count} tasks}} completed. Schedule your high-priority tasks then for best results.",
+  "@screensStatsBestDay": {
+    "description": "Statistics insight; day is a localized weekday name",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensStatsStartAdding": "Start adding tasks to track your progress!",
+  "screensStatsMotivation80": "Outstanding! You are on fire. Keep it up!",
+  "screensStatsMotivation60": "You are doing great! Keep up the good work.",
+  "screensStatsMotivation40": "Good progress! Push a little harder to hit your goals.",
+  "screensStatsMotivationLow": "Stay focused! Tackle your high-priority tasks first.",
+  "screensStatsNotAvailable": "N/A",
+  "@screensStatsNotAvailable": {
+    "description": "Completion rate when there are no past tasks"
+  },
+  "screensStatsCompletedBadge": "COMPLETED",
+  "@screensStatsCompletedBadge": {
+    "description": "Small caps label under the completion percentage"
+  },
+  "screensStatsCompletedInPast": "Completed In Past",
+  "screensStatsMissedInPast": "Missed In Past",
+  "screensStatsPerformanceInsight": "Performance Insight",
+  "screensStatsMissedTasks": "Missed Tasks",
+  "screensStatsPendingTasks": "Pending Tasks",
+  "screensStatsPendingByPriority": "Pending by Priority",
+  "screensStatsWeeklyProgress": "Weekly Progress",
+  "screensStatsPendingByCategory": "Pending by Category",
+  "screensStatsNoPending": "No pending tasks",
+  "screensStatsPendingTotal": "Pending Tasks : {count}",
+  "@screensStatsPendingTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensStatsMissedTotal": "Missed Tasks : {count}",
+  "@screensStatsMissedTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensBinRestored": "{count, plural, =1{Task restored.} other{{count} tasks restored.}}",
+  "@screensBinRestored": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensBinDeleteForeverTitle": "Delete forever?",
+  "screensBinDeleteForeverBody": "\"{name}\" will be removed for good. This cannot be undone.",
+  "@screensBinDeleteForeverBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "screensBinDelete": "Delete",
+  "screensBinEmptyTitle": "Empty Recently deleted?",
+  "screensBinEmptyBody": "{count, plural, =1{1 task will be removed for good.} other{{count} tasks will be removed for good.}} This cannot be undone.",
+  "@screensBinEmptyBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensBinEmpty": "Empty",
+  "screensAgoJustNow": "just now",
+  "screensAgoMinutes": "{count} min ago",
+  "@screensAgoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensAgoHours": "{count} h ago",
+  "@screensAgoHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensAgoYesterday": "yesterday",
+  "screensAgoDays": "{count, plural, =1{1 day ago} other{{count} days ago}}",
+  "@screensAgoDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNoDate": "No date",
+  "screensBinRestoreAll": "Restore all",
+  "screensBinNothingHere": "Nothing here",
+  "screensBinEmptyHint": "Tasks you delete, here or in a synced calendar, stay here for {days} days.",
+  "@screensBinEmptyHint": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "screensBinRemovedAfter": "Tasks are removed for good after {days} days.",
+  "@screensBinRemovedAfter": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "screensBinEntryMeta": "{source} {ago} · {days, plural, =1{1 day left} other{{days} days left}}",
+  "@screensBinEntryMeta": {
+    "description": "Bin row: where it was deleted (e.g. Deleted in Outlook), how long ago, days left",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "ago": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "screensBinRestore": "Restore",
+  "screensBinDeleteForever": "Delete forever",
+  "screensDeletedInGoogle": "Deleted in Google Calendar",
+  "screensDeletedInOutlook": "Deleted in Outlook",
+  "screensDeletedInPhone": "Deleted in the phone calendar",
+  "screensDeletedInApp": "Deleted in the app",
+  "screensIcsTitle": "Import Tasks from .ics",
+  "screensIcsNoTasksFound": "No tasks found",
+  "screensIcsNoTasksYet": "No tasks yet",
+  "screensIcsFileHasNoTasks": "The selected .ics file has no tasks.",
+  "screensIcsSelectHint": "Select an .ics file to import tasks from a calendar export.",
+  "screensIcsChooseAnother": "Choose another file",
+  "screensIcsSelectFile": "Select .ics file",
+  "screensIcsTasksFound": "{count, plural, =1{1 task found} other{{count} tasks found}}",
+  "@screensIcsTasksFound": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensIcsMarkAs": "Mark these tasks as",
+  "screensIcsStarTasks": "Star these tasks",
+  "screensIcsCategory": "Task category",
+  "screensIcsRemindBefore": "Remind before",
+  "screensIcsRepeat": "Repeat",
+  "screensIcsPriority": "Task priority",
+  "screensIcsImport": "Import to Tasks",
+  "screensIcsDue": "Due: {date}",
+  "@screensIcsDue": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "screensIcsUntitledEvent": "Untitled Event",
+  "@screensIcsUntitledEvent": {
+    "description": "Name of an imported event that has no title"
+  },
+  "screensIcsImported": "{count, plural, =1{1 task imported successfully!} other{{count} tasks imported successfully!}}",
+  "@screensIcsImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensCalendarMonth": "Month",
+  "@screensCalendarMonth": {
+    "description": "Calendar format button"
+  },
+  "screensCalendarWeek": "Week",
+  "@screensCalendarWeek": {
+    "description": "Calendar format button"
+  },
+  "screensFilesSortBy": "Sort by",
+  "screensFilesView": "View",
+  "screensFilesListView": "List View",
+  "screensFilesTilesView": "Tiles View",
+  "screensFileBytes": "{count, plural, =1{1 byte} other{{count} bytes}}",
+  "@screensFileBytes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensFileRenamed": "File Renamed",
+  "screensFileDeleted": "File deleted",
+  "screensFileShare": "Share",
+  "screensFileRename": "Rename",
+  "screensFileDelete": "Delete",
+  "screensFileRenameTitle": "Rename File",
+  "screensFileNewName": "New file name",
+  "screensFileShareText": "Check this file!",
+  "screensFilesSelectTitle": "Select Timetable Files",
+  "screensFilesSupportedTypes": "Supported file types : {types}",
+  "@screensFilesSupportedTypes": {
+    "placeholders": {
+      "types": {
+        "type": "String"
+      }
+    }
+  },
+  "screensFilesAdd": "Add Files",
+  "screensFilesSelected": "{count, plural, =1{1 file selected} other{{count} files selected}}",
+  "@screensFilesSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensFilesDone": "Done",
+  "screensBackupDamaged": "The backup file is damaged.",
+  "screensBackupNotBackup": "This is not a To-Do backup file.",
+  "screensBackupTooNew": "This backup was made by a newer version of the app. Update the app first.",
+  "screensCleanupNever": "Never remove",
+  "screensCleanupKeepLatest": "{count, plural, =1{Keep latest task} other{Keep latest {count} tasks}}",
+  "@screensCleanupKeepLatest": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "screensNotifTaskReminder": "Task Reminder",
+  "screensNotifActionDone": "Done",
+  "@screensNotifActionDone": {
+    "description": "Reminder notification button"
+  },
+  "screensNotifActionSnooze": "Snooze 10 min",
+  "@screensNotifActionSnooze": {
+    "description": "Reminder notification button; keep short"
+  },
+  "screensNotifRationale": "To remind you on time, the app needs permission to send notifications.",
+  "screensNotifRationaleTask": "To remind you about this task on time, the app needs permission to send notifications.",
+  "screensNotifDenied": "Notification permission denied. Enable it in Settings.",
+  "screensNotifEnableTitle": "Enable Notifications?",
+  "screensNotifNotNow": "Not Now",
+  "screensNotifContinue": "Continue",
+  "screensNotifChannelHigh": "High Priority Task Notifications",
+  "@screensNotifChannelHigh": {
+    "description": "Android notification channel name"
+  },
+  "screensNotifChannelHighDesc": "Notifications for high priority to-do tasks",
+  "screensNotifChannelMedium": "Medium Priority Task Notifications",
+  "@screensNotifChannelMedium": {
+    "description": "Android notification channel name"
+  },
+  "screensNotifChannelMediumDesc": "Notifications for medium priority to-do tasks",
+  "screensNotifChannelLow": "Low Priority Task Notifications",
+  "@screensNotifChannelLow": {
+    "description": "Android notification channel name"
+  },
+  "screensNotifChannelLowDesc": "Notifications for low priority to-do tasks",
+  "screensNotifChannelDefault": "Task Notifications",
+  "@screensNotifChannelDefault": {
+    "description": "Android notification channel name"
+  },
+  "screensNotifChannelDefaultDesc": "Notifications for to-do tasks",
+  "screensNotifMorningTitle": "Good morning!",
+  "screensNotifMorningBody": "Here is your plan for today. Tap to review your tasks.",
+  "screensNotifEveningTitle": "Evening Review",
+  "screensNotifEveningBody": "How did today go? Tap to review what you completed.",
+  "screensNotifOverviewTitle": "Daily Task Overview",
+  "screensNotifOverviewBody": "Here is a look at your tasks for today.",
+  "settingsGuestUser": "Guest User",
+  "settingsGoogleAccount": "Google Account",
+  "settingsLocalAccount": "Local account",
+  "settingsBadgeSignedIn": "Signed In",
+  "settingsBadgeLocal": "Local",
+  "@settingsBadgeLocal": {
+    "description": "Badge on the profile card when not signed in"
+  },
+  "settingsManageAccount": "Manage Account",
+  "settingsVersionFooter": "TaskFlow v{version} · Build {build}",
+  "@settingsVersionFooter": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsThemeLight": "Light",
+  "settingsThemeDark": "Dark",
+  "settingsPastNever": "Never",
+  "@settingsPastNever": {
+    "description": "Badge: past tasks are never removed"
+  },
+  "settingsPastLatest": "Latest {count}",
+  "@settingsPastLatest": {
+    "description": "Badge: keep the latest N past tasks",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsPastOptionNever": "Never remove",
+  "settingsPastOptionKeep": "Keep latest {count} tasks",
+  "@settingsPastOptionKeep": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsBinKeptDays": "{count, plural, =1{Deleted tasks are kept for 1 day} other{Deleted tasks are kept for {count} days}}",
+  "@settingsBinKeptDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsAppLockNoScreenLock": "Set up a screen lock or fingerprint on this phone first.",
+  "settingsAppLockConfirmOn": "Confirm to turn on App lock",
+  "settingsAppLockConfirmOff": "Confirm to turn off App lock",
+  "settingsUnlockPrompt": "Unlock your tasks",
+  "@settingsUnlockPrompt": {
+    "description": "Reason shown in the phone's unlock prompt"
+  },
+  "settingsLockedTitle": "Tasks are locked",
+  "settingsLockedBody": "Use your fingerprint, face or screen lock to open the app.",
+  "settingsUnlock": "Unlock",
+  "settingsExportCsvTitle": "Spreadsheet (CSV)",
+  "settingsExportCsvSub": "Every task, for Excel or Google Sheets",
+  "settingsExportIcsTitle": "Calendar (ICS)",
+  "settingsExportIcsSub": "Tasks with a date, for any calendar app",
+  "settingsExportNoTasks": "There are no tasks to export.",
+  "settingsExportSkipped": "{count, plural, =1{Exported 1 task. {skipped} without a date were left out.} other{Exported {count} tasks. {skipped} without a date were left out.}}",
+  "@settingsExportSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsExportFailed": "Could not export: {error}",
+  "@settingsExportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRemovePastTitle": "{count, plural, =1{Remove 1 past task?} other{Remove {count} past tasks?}}",
+  "@settingsRemovePastTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRemovePastBody": "{count, plural, =1{Only the latest {keep} past tasks will be kept. The oldest one will be deleted now and this cannot be undone.} other{Only the latest {keep} past tasks will be kept. The {count} oldest will be deleted now and this cannot be undone.}}",
+  "@settingsRemovePastBody": {
+    "description": "Placeholders in order: count (tasks to delete), keep (limit)",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "keep": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsRemove": "Remove",
+  "settingsRemovedPast": "{count, plural, =1{Removed 1 past task} other{Removed {count} past tasks}}",
+  "@settingsRemovedPast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSearch": "Search",
+  "settingsNotifPermissionRationale": "To send your daily summaries, the app needs permission to send notifications.",
+  "settingsNotificationsTitle": "Notifications",
+  "settingsReminderDefaults": "Reminder Defaults",
+  "settingsReminderDefaultTime": "Task Reminder Default Time",
+  "settingsReminderDefaultType": "Default Task Reminder Type",
+  "settingsReminderType": "Reminder Type",
+  "settingsReminderNone": "No reminder",
+  "settingsReminderMinutes": "Minutes",
+  "settingsReminderHours": "Hours",
+  "settingsReminderDays": "Days",
+  "settingsReminderWeeks": "Weeks",
+  "settingsSounds": "Sounds",
+  "settingsNotifRingtone": "Default Notification Ringtone",
+  "settingsAlarmRingtone": "Default Alarm Ringtone",
+  "settingsDefaultNotificationTone": "Default Notification",
+  "@settingsDefaultNotificationTone": {
+    "description": "Name of the default notification sound"
+  },
+  "settingsDefaultAlarmTone": "Default Alarm",
+  "@settingsDefaultAlarmTone": {
+    "description": "Name of the default alarm sound"
+  },
+  "settingsBehavior": "Behavior",
+  "settingsLockScreenReminder": "Screen Lock Task Reminder",
+  "settingsLockScreenReminderSub": "Show on lock screen",
+  "settingsQuickAddNotif": "Add Tasks from Notification Bar",
+  "settingsQuickAddNotifSub": "Quick-add from pull-down",
+  "settingsTaskOverview": "Task Overview",
+  "settingsTaskOverviewSub": "Daily summary notification",
+  "settingsMorningPlan": "Morning Plan",
+  "settingsMorningPlanSub": "Daily morning briefing",
+  "settingsEveningReview": "Evening Review",
+  "settingsEveningReviewSub": "End-of-day recap",
+  "settingsAppearance": "Appearance",
+  "settingsAccentColor": "Accent Color",
+  "settingsAccentColorHint": "Used for buttons, highlights, toggles and charts.",
+  "settingsDateTimePrefs": "Date & Time Preferences",
+  "settingsFirstDayOfWeek": "First Day of Week",
+  "settingsSystemDefault": "System Default",
+  "settingsTimeFormat": "Time Format",
+  "settingsTime12h": "12 hour",
+  "settingsTime24h": "24 hour",
+  "settingsDateFormat": "Date Format",
+  "settingsDefaultDueDate": "Default Due Date",
+  "settingsNoDefault": "No default",
+  "settingsTimeZone": "Time Zone",
+  "settingsAccountTitle": "Account",
+  "settingsAccountSynced": "Account synced",
+  "settingsChangePassword": "Change Password",
+  "settingsChangePasswordSoon": "Change password coming soon",
+  "settingsManageDevices": "Manage Devices",
+  "settingsManageDevicesSoon": "Manage devices coming soon",
+  "settingsSignOut": "Sign Out",
+  "settingsResetAppData": "Reset App Data",
+  "settingsResetTitle": "Reset App Data?",
+  "settingsResetBody": "This will permanently delete all tasks and calendar data. This cannot be undone.",
+  "settingsReset": "Reset",
+  "settingsAboutVersion": "Version {version} (Build {build})",
+  "@settingsAboutVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsFaq": "FAQ",
+  "settingsOpeningFaq": "Opening FAQ…",
+  "settingsFeedback": "Feedback",
+  "settingsOpeningFeedback": "Opening feedback form…",
+  "settingsShareApp": "Share App",
+  "settingsShareLinkCopied": "Share link copied!",
+  "settingsFollowUs": "Follow Us",
+  "settingsOpeningSocial": "Opening social page…",
+  "settingsPrivacyPolicy": "Privacy Policy",
+  "settingsOpeningPrivacy": "Opening Privacy Policy…",
+  "settingsMadeWith": "Made with ♥ by TaskFlow Team",
+  "settingsCopyright": "© 2025 TaskFlow Inc. All rights reserved.",
+  "syncProviderGoogleCalendar": "Google Calendar",
+  "syncProviderOutlookCalendar": "Outlook Calendar",
+  "syncProviderGoogleDrive": "Google Drive",
+  "syncProviderDeviceCalendar": "Device calendar",
+  "syncDeviceCalendarPermissionNeeded": "Calendar permission is needed to use the device calendar.",
+  "syncCalendarFallbackName": "Calendar",
+  "syncCouldNotOpen": "Could not open {name}.",
+  "@syncCouldNotOpen": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNoOtherCalendars": "No other calendars found in {name}.",
+  "@syncNoOtherCalendars": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "syncCouldNotReachRetryLater": "Could not reach {name}. It will be retried on the next sync.",
+  "@syncCouldNotReachRetryLater": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "syncOneWayUpResult": "{name}: {created} added, {updated} updated",
+  "@syncOneWayUpResult": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "created": {
+        "type": "int"
+      },
+      "updated": {
+        "type": "int"
+      }
+    }
+  },
+  "syncOneWayDownResult": "{name}: {created, plural, =1{1 task} other{{created} tasks}} added, {updated} updated",
+  "@syncOneWayDownResult": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "created": {
+        "type": "int"
+      },
+      "updated": {
+        "type": "int"
+      }
+    }
+  },
+  "syncOneWayStopTitle": "Stop using {name}?",
+  "@syncOneWayStopTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "syncOneWayStopUpBody": "Tasks will no longer be copied to this calendar. Events already there are kept.",
+  "syncOneWayStopDownBody": "Events from this calendar will no longer be copied into the app. Tasks already copied are kept.",
+  "syncStop": "Stop",
+  "syncOneWayIntro": "Copy tasks in one direction only. This is separate from Calendar Sync and works with any of your calendars except the ToDoList calendar.",
+  "syncOneWayUpTitle": "App → calendar",
+  "syncOneWayDownTitle": "Calendar → app",
+  "syncOneWayUpSubtitle": "Every task is copied to the calendar. Changes made in the calendar are overwritten and never come back to the app. Your own events in that calendar are left alone.",
+  "syncOneWayDownSubtitle": "Every event becomes a task, and changes made in the calendar update it. The app never writes to the calendar. They are not copied to other calendars of the same provider, which already show them.",
+  "syncAddCalendar": "Add a calendar",
+  "syncNoneYet": "None yet",
+  "syncOneWayDownHint": "Events in the calendar you pick become tasks in the app.",
+  "syncOneWayUpHint": "All your tasks are copied into the calendar you pick.",
+  "syncOneWayNowUp": "Now: app → calendar (will be replaced)",
+  "syncOneWayNowDown": "Now: calendar → app (will be replaced)",
+  "syncNoWritableCalendars": "No calendars you can write to.",
+  "syncAdd": "Add",
+  "syncPermissionGoogleCalendar": "see your calendars and add or change events in them",
+  "syncPermissionGoogleDrive": "save and restore your backup file",
+  "syncPermissionOutlookCalendar": "read and change your calendar",
+  "syncProblemCancelled": "{service} sign-in was cancelled.",
+  "@syncProblemCancelled": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemWhatToDo": "What to do",
+  "syncProblemDetails": "Details: {detail}",
+  "@syncProblemDetails": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "syncClose": "Close",
+  "syncSignInAgain": "Sign in again",
+  "syncTryAgain": "Try again",
+  "syncSignedInAgain": "Signed in to {service} again.",
+  "@syncSignedInAgain": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "syncCouldNotSignIn": "Could not sign in to {service}. Check your connection and try again.",
+  "@syncCouldNotSignIn": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemAllowButton": "Allow",
+  "syncProblemAcceptButton": "Accept",
+  "syncProblemPermissionTitle": "Permission needed for {service}",
+  "@syncProblemPermissionTitle": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemPermissionBody": "You are signed in, but {account} has not given this app permission to {permission}. This happens when the permission screen was skipped, a box was left unticked, or the app now asks for something new.",
+  "@syncProblemPermissionBody": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      },
+      "permission": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemStepSignInAgain": "Tap \"Sign in again\" and choose your account.",
+  "syncProblemStepKeepPermissions": "On the {account} screen, keep every permission ticked and tap \"{button}\".",
+  "@syncProblemStepKeepPermissions": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      },
+      "button": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemStepTasksStay": "Your tasks stay on this device while you do this.",
+  "syncProblemExpiredTitle": "Please sign in to {service} again",
+  "@syncProblemExpiredTitle": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemExpiredBody": "The saved sign-in is no longer accepted. This happens after a long time without use, a password change, or when access was removed in your {account} account.",
+  "@syncProblemExpiredBody": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemStepApprove": "Approve the permissions on the {account} screen.",
+  "@syncProblemStepApprove": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemStepTasksEventsStay": "Your tasks and saved events stay on this device.",
+  "syncProblemOfflineTitle": "No internet connection",
+  "syncProblemOfflineBody": "The app could not reach {service}. Nothing was lost; saved events are still shown.",
+  "@syncProblemOfflineBody": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemStepCheckConnection": "Check that Wi-Fi or mobile data is on.",
+  "syncProblemStepTryAgain": "Tap \"Try again\".",
+  "syncProblemOtherTitle": "{service} did not respond as expected",
+  "@syncProblemOtherTitle": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "syncProblemOtherBody": "Something went wrong that the app could not identify. Your tasks are safe.",
+  "syncProblemStepSignOutSupport": "If it keeps happening, sign out of {account} in the app, sign in again, and send the details below to support.",
+  "@syncProblemStepSignOutSupport": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "syncStatusTwoWaySubtitle": "Two-way sync · ToDoList calendar",
+  "syncStatusSyncedSummary": "Synced. {app, plural, =1{1 change} other{{app} changes}} in the app, {calendars} in calendars.",
+  "@syncStatusSyncedSummary": {
+    "placeholders": {
+      "app": {
+        "type": "int"
+      },
+      "calendars": {
+        "type": "int"
+      }
+    }
+  },
+  "syncStatusSyncedWithProblems": "{count, plural, =1{Synced with 1 problem.} other{Synced with {count} problems.}}",
+  "@syncStatusSyncedWithProblems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncStatusAllowCalendarAccess": "Allow calendar access for this app in Android Settings.",
+  "syncAgoNever": "never",
+  "syncAgoJustNow": "just now",
+  "syncAgoMinutes": "{count} min ago",
+  "@syncAgoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncAgoHours": "{count} h ago",
+  "@syncAgoHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncAgoDays": "{count} d ago",
+  "@syncAgoDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncStatusErrorSignedOut": "Signed out. Sign in again",
+  "syncStatusErrorPermission": "Permission needed",
+  "syncStatusErrorCancelled": "Sign-in was cancelled",
+  "syncStatusErrorOther": "Something went wrong",
+  "syncStatusTitle": "Sync status",
+  "syncSyncing": "Syncing…",
+  "syncNow": "Sync now",
+  "syncStatusCalendars": "Calendars",
+  "syncStatusNoCalendars": "No calendars are synced. Turn on Calendar Sync or add a one-way calendar in Settings.",
+  "syncStatusLastOk": "Last successful sync: {when}",
+  "@syncStatusLastOk": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "syncStatusBackgroundSync": "Background sync",
+  "syncStatusBackgroundTitle": "Sync while the app is closed",
+  "syncStatusBackgroundSubtitle": "About once an hour, when online. Sign-ins that need the app open are retried when you open it.",
+  "syncStatusConflicts": "Conflicts",
+  "syncClear": "Clear",
+  "syncStatusConflictsHelp": "When a task was changed in the app and in a calendar at the same time, the newer change was kept. Check these if something looks wrong.",
+  "syncStatusNoConflicts": "No conflicts.",
+  "syncFix": "Fix",
+  "syncCalendarSyncTitle": "Calendar Sync",
+  "syncSelectMethod": "Select sync method",
+  "syncCalendarSyncIntro": "Connect your tasks to a calendar so they appear as events. You can enable multiple providers.",
+  "syncNotSyncedYet": "Not synced yet",
+  "syncLastSynced": "Last synced {when}",
+  "@syncLastSynced": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNoCalendarsSelected": "No calendars selected",
+  "syncCalendarsSelected": "{count, plural, =1{1 calendar selected for sync} other{{count} calendars selected for sync}}",
+  "@syncCalendarsSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncImportEventsTitle": "Import events",
+  "syncImportEventsDescription": "Copy events from these calendars into your task list as editable tasks.",
+  "syncImportAction": "Import",
+  "syncViewOnlyTitle": "View-only events",
+  "syncViewOnlyDescription": "Show events from these calendars in your task list without importing them.",
+  "syncShowEventsAction": "Show events",
+  "syncGooglePageTitle": "Sync Google Calendars",
+  "syncOutlookPageTitle": "Sync Outlook Calendars",
+  "syncDevicePageTitle": "Sync Device Calendars",
+  "syncConnectedAs": "Connected as {account}",
+  "@syncConnectedAs": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "syncUnnamedCalendar": "Unnamed Calendar",
+  "syncUnknownAccount": "Unknown account",
+  "syncOnThisDevice": "On this device",
+  "syncDeviceCalendarInSentence": "device calendar",
+  "syncNoCalendarsFound": "No calendars found",
+  "syncTasksTitle": "Sync tasks",
+  "syncTasksDescription": "Keep your task list and {calendar} up to date together.",
+  "@syncTasksDescription": {
+    "placeholders": {
+      "calendar": {
+        "type": "String"
+      }
+    }
+  },
+  "syncTasksToCalendar": "Sync tasks to calendar",
+  "syncTasksToCalendarHelp": "A new calendar \"ToDoList\" is used for syncing. Only upcoming tasks are synced; past tasks are not.",
+  "syncCalendarAccessBlockedTitle": "Calendar Access Blocked",
+  "syncCalendarAccessBlockedBody": "Calendar access was denied. Please enable it in Settings to sync your tasks.",
+  "syncNotNow": "Not Now",
+  "syncOpenSettings": "Open Settings",
+  "syncCalendarAccessRequiredTitle": "Calendar Access Required",
+  "syncCalendarAccessRequiredBody": "To sync your tasks with your device calendar, the app needs calendar access.",
+  "syncGrantAccess": "Grant Access",
+  "syncNoCalendarsOnDevice": "No calendars found on this device.",
+  "syncDeviceCalendarAccessFailed": "Could not access the device calendar. Please try again.",
+  "syncProviderDeviceCalendarTitle": "Device Calendar",
+  "syncConnected": "Connected",
+  "syncNotConnected": "Not connected",
+  "syncDeviceCardDescription": "Sync tasks with your device's built-in calendar app.",
+  "syncNoGoogleCalendars": "No Google calendars found on this account.",
+  "syncGoogleCardDescription": "Push tasks to Google Calendar as events. Changes sync automatically.",
+  "syncOutlookAccount": "Outlook Account",
+  "syncNoOutlookCalendars": "No Outlook calendars found on this account.",
+  "syncOutlookCardDescription": "Sync tasks with your Microsoft Outlook calendar.",
+  "syncEnableSync": "Enable sync",
+  "syncManage": "Manage",
+  "syncUntitledEvent": "Untitled Event",
+  "syncBackupNever": "Never",
+  "syncBackupFinished": "Backup finished.",
+  "syncNoBackupFound": "No backup found on Google Drive for this account.",
+  "syncRestoreTitle": "Restore backup?",
+  "syncRestoreBody": "The backup has {backupCount} tasks. It replaces the {currentCount} tasks on this phone. Tasks added since the backup are removed, also from your synced calendars; they stay in Recently deleted for {days} days.",
+  "@syncRestoreBody": {
+    "placeholders": {
+      "backupCount": {
+        "type": "int"
+      },
+      "currentCount": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "syncRestoreBodyDated": "The backup from {date} has {backupCount} tasks. It replaces the {currentCount} tasks on this phone. Tasks added since the backup are removed, also from your synced calendars; they stay in Recently deleted for {days} days.",
+  "@syncRestoreBodyDated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "backupCount": {
+        "type": "int"
+      },
+      "currentCount": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "syncRestore": "Restore",
+  "syncRestored": "{count, plural, =1{Restored 1 task.} other{Restored {count} tasks.}}",
+  "@syncRestored": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncRestoreFailed": "Could not restore the backup: {error}",
+  "@syncRestoreFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "syncWhichBackup": "Which backup?",
+  "syncLatestBackup": "Latest backup",
+  "syncBackupTaskCount": "{count, plural, =1{1 task} other{{count} tasks}}",
+  "@syncBackupTaskCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncDailyCopy": "Daily copy",
+  "syncSignOut": "Sign out",
+  "syncSignInWithGoogle": "Sign In with Google",
+  "syncNotSignedIn": "Not Signed In!",
+  "syncBackup": "Backup",
+  "syncAutoBackupTitle": "Auto Back Up With Google Drive",
+  "syncAutoBackupSubtitle": "Backs up your tasks to Google Drive once a day, even when the app is closed. The last {days} days are kept.",
+  "@syncAutoBackupSubtitle": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "syncLastBackup": "Last backup",
+  "taskEditCreateTaskButton": "Create Task",
+  "taskEditApply": "Apply",
+  "@taskEditApply": {
+    "description": "Fills the task fields from what quick add understood"
+  },
+  "taskEditTitleNew": "Create New Task",
+  "taskEditTitleEdit": "Edit Task",
+  "taskEditFromTemplate": "From template",
+  "taskEditNameLabel": "Task name or prompt text",
+  "taskEditNameHint": "What needs doing?",
+  "taskEditNoteLabel": "Task note",
+  "taskEditNoteHint": "Add details (optional)",
+  "taskEditSubtasks": "Subtasks",
+  "taskEditAddSubtask": "Add subtask",
+  "taskEditAddSubtaskTitle": "Add Subtask",
+  "@taskEditAddSubtaskTitle": {
+    "description": "Title of the add subtask dialog"
+  },
+  "taskEditEditSubtask": "Edit Subtask",
+  "taskEditSubtaskName": "Subtask Name",
+  "taskEditSelectDueDate": "Select Due Date",
+  "taskEditSelectDueTime": "Select Due Time",
+  "taskEditDueDateValue": "Due Date: {date}",
+  "@taskEditDueDateValue": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditDueTimeValue": "Due Time: {time}",
+  "@taskEditDueTimeValue": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditAdd": "Add",
+  "taskEditDueDate": "Due date",
+  "taskEditCalendarMonth": "Month",
+  "@taskEditCalendarMonth": {
+    "description": "Calendar format button"
+  },
+  "taskEditCalendarTwoWeeks": "2 weeks",
+  "@taskEditCalendarTwoWeeks": {
+    "description": "Calendar format button"
+  },
+  "taskEditCalendarWeek": "Week",
+  "@taskEditCalendarWeek": {
+    "description": "Calendar format button"
+  },
+  "taskEditSetTime": "Set time",
+  "taskEditStarTask": "Star this task",
+  "taskEditRemindBefore": "Remind before",
+  "taskEditRepeat": "Repeat",
+  "taskEditPriority": "Priority",
+  "taskEditCategory": "Category",
+  "taskEditCategoryNone": "None",
+  "@taskEditCategoryNone": {
+    "description": "Built-in category 'None' (stored value stays English)"
+  },
+  "taskEditCategoryWork": "Work",
+  "@taskEditCategoryWork": {
+    "description": "Built-in category"
+  },
+  "taskEditCategoryPersonal": "Personal",
+  "@taskEditCategoryPersonal": {
+    "description": "Built-in category"
+  },
+  "taskEditCategoryStudy": "Study",
+  "@taskEditCategoryStudy": {
+    "description": "Built-in category"
+  },
+  "taskEditCategoryOthers": "Others",
+  "@taskEditCategoryOthers": {
+    "description": "Built-in category"
+  },
+  "taskEditReminderMinutes": "minutes",
+  "@taskEditReminderMinutes": {
+    "description": "Reminder unit after a number: Remind before [10] [minutes]"
+  },
+  "taskEditReminderHours": "hours",
+  "taskEditReminderDays": "days",
+  "taskEditReminderWeeks": "weeks",
+  "taskEditReminderNone": "none",
+  "@taskEditReminderNone": {
+    "description": "No reminder"
+  },
+  "taskEditRepeatNone": "None",
+  "@taskEditRepeatNone": {
+    "description": "Repeat option"
+  },
+  "taskEditRepeatDaily": "Daily",
+  "@taskEditRepeatDaily": {
+    "description": "Repeat option"
+  },
+  "taskEditRepeatWeekly": "Weekly",
+  "@taskEditRepeatWeekly": {
+    "description": "Repeat option"
+  },
+  "taskEditRepeatMonthly": "Monthly",
+  "@taskEditRepeatMonthly": {
+    "description": "Repeat option"
+  },
+  "taskEditRepeatYearly": "Yearly",
+  "@taskEditRepeatYearly": {
+    "description": "Repeat option"
+  },
+  "taskEditRepeatCustom": "Custom…",
+  "@taskEditRepeatCustom": {
+    "description": "Repeat option that opens the custom repeat editor"
+  },
+  "taskEditRuleDaily": "Daily",
+  "@taskEditRuleDaily": {
+    "description": "Repeat rule on a task card"
+  },
+  "taskEditRuleEveryNDays": "{count, plural, =1{Every day} other{Every {count} days}}",
+  "@taskEditRuleEveryNDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditRuleEveryWeekday": "Every weekday",
+  "taskEditRuleWeeklyOn": "Weekly on {days}",
+  "@taskEditRuleWeeklyOn": {
+    "description": "days: short weekday names, e.g. Mon, Wed",
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditRuleEveryNWeeksOn": "{count, plural, =1{Weekly on {days}} other{Every {count} weeks on {days}}}",
+  "@taskEditRuleEveryNWeeksOn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditRuleMonthlyOnNth": "Monthly on the {ordinal} {weekday}",
+  "@taskEditRuleMonthlyOnNth": {
+    "description": "e.g. Monthly on the last Fri",
+    "placeholders": {
+      "ordinal": {
+        "type": "String"
+      },
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditRuleEveryNMonthsOnNth": "{count, plural, =1{Monthly on the {ordinal} {weekday}} other{Every {count} months on the {ordinal} {weekday}}}",
+  "@taskEditRuleEveryNMonthsOnNth": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "ordinal": {
+        "type": "String"
+      },
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditRuleMonthlyOnDay": "Monthly on day {day}",
+  "@taskEditRuleMonthlyOnDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditRuleEveryNMonthsOnDay": "{count, plural, =1{Monthly on day {day}} other{Every {count} months on day {day}}}",
+  "@taskEditRuleEveryNMonthsOnDay": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditRuleYearlyOn": "Yearly on {date}",
+  "@taskEditRuleYearlyOn": {
+    "description": "date: day and month, e.g. 7 Dec",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditRuleEveryNYearsOn": "{count, plural, =1{Yearly on {date}} other{Every {count} years on {date}}}",
+  "@taskEditRuleEveryNYearsOn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditRuleTimes": "{count, plural, =1{{rule}, 1 time} other{{rule}, {count} times}}",
+  "@taskEditRuleTimes": {
+    "description": "A repeat rule that ends after a number of times",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditRuleUntil": "{rule}, until {date}",
+  "@taskEditRuleUntil": {
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditOrdinal1": "1st",
+  "@taskEditOrdinal1": {
+    "description": "Ordinal in 'Monthly on the 1st Mon'"
+  },
+  "taskEditOrdinal2": "2nd",
+  "taskEditOrdinal3": "3rd",
+  "taskEditOrdinal4": "4th",
+  "taskEditOrdinalLast": "last",
+  "@taskEditOrdinalLast": {
+    "description": "Ordinal in 'Monthly on the last Fri'"
+  },
+  "taskEditCustomRepeat": "Custom repeat",
+  "taskEditEveryNWeeks": "{count, plural, =1{Every week} other{Every {count} weeks}}",
+  "@taskEditEveryNWeeks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditEveryNMonths": "{count, plural, =1{Every month} other{Every {count} months}}",
+  "@taskEditEveryNMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditEveryNYears": "{count, plural, =1{Every year} other{Every {count} years}}",
+  "@taskEditEveryNYears": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditFewer": "Fewer",
+  "taskEditMore": "More",
+  "taskEditOnDay": "On day {day}",
+  "@taskEditOnDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditOnNthWeekday": "On the {ordinal} {weekday}",
+  "@taskEditOnNthWeekday": {
+    "placeholders": {
+      "ordinal": {
+        "type": "String"
+      },
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditEnds": "Ends",
+  "taskEditNever": "Never",
+  "taskEditOnADate": "On a date",
+  "taskEditOnDate": "On {date}",
+  "@taskEditOnDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditAfterCount": "{count, plural, =1{After 1 time} other{After {count} times}}",
+  "@taskEditAfterCount": {
+    "description": "Repeat ends after a number of times",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditNextDates": "Next: {dates}",
+  "@taskEditNextDates": {
+    "placeholders": {
+      "dates": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditDone": "Done",
+  "taskEditAiNotSetUp": "AI is not set up in this build yet.",
+  "taskEditAiTurnedOff": "AI is turned off for now. Try again later.",
+  "taskEditAiSuggestionsFailed": "Could not get suggestions. Check your connection.",
+  "taskEditTryAgain": "Try again",
+  "taskEditThinkingOfSteps": "Thinking of steps…",
+  "taskEditNoNewSteps": "No new steps were suggested.",
+  "taskEditStepsSuggestedFor": "Suggested for “{name}”. Untick the ones you don’t want.",
+  "@taskEditStepsSuggestedFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditAddSteps": "{count, plural, =1{Add 1 step} other{Add {count} steps}}",
+  "@taskEditAddSteps": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditStepCount": "{count, plural, =1{1 step} other{{count} steps}}",
+  "@taskEditStepCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditCreateFromTemplate": "Create from template",
+  "taskEditNoTemplates": "No templates yet. Open the ⋮ menu of a task and choose “Save as template”.",
+  "taskEditDeleteTemplate": "Delete template",
+  "taskEditDeleteRepeatingTask": "Delete repeating task",
+  "taskEditEditRepeatingTask": "Edit repeating task",
+  "taskEditRepeatingTaskTitle": "{action} repeating task",
+  "@taskEditRepeatingTaskTitle": {
+    "description": "Fallback title; action is a verb given by the caller",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditThisOccurrence": "This occurrence",
+  "taskEditThisAndFollowing": "This and following",
+  "taskEditAllOccurrences": "All occurrences",
+  "taskEditDelete": "Delete",
+  "taskEditNewCategoryName": "New category name",
+  "taskEditAddCategory": "Add category",
+  "taskEditHideCategory": "Hide category",
+  "taskEditUnhideCategory": "Unhide category",
+  "taskEditEditCategory": "Edit Category",
+  "taskEditCategoryName": "Category name",
+  "taskEditUnhide": "Unhide",
+  "taskEditClose": "Close",
+  "taskEditFileBytes": "{count, plural, =1{1 byte} other{{count} bytes}}",
+  "@taskEditFileBytes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditPlanOnToday": "\"{name}\" is on today",
+  "@taskEditPlanOnToday": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditPlanMovedToToday": "{count, plural, =1{Moved 1 task to today} other{Moved {count} tasks to today}}",
+  "@taskEditPlanMovedToToday": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskEditPlanMovedTo": "\"{name}\" moved to {date}",
+  "@taskEditPlanMovedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskEditPlanNoDate": "No date",
+  "taskEditGoodMorning": "Good morning",
+  "taskEditGoodAfternoon": "Good afternoon",
+  "taskEditGoodEvening": "Good evening",
+  "taskEditPlanSuggested": "Suggested",
+  "taskEditPlanSuggestedHint": "Coming up soon or without a date. Pull one into today?",
+  "taskListUpcoming": "Upcoming",
+  "@taskListUpcoming": {
+    "description": "Group header for tasks due after today (shown in capitals)"
+  },
+  "taskListMissed": "Missed",
+  "@taskListMissed": {
+    "description": "Group header / filter option for open tasks whose due time has passed"
+  },
+  "taskListPast": "Past",
+  "@taskListPast": {
+    "description": "Group header for completed tasks due before today"
+  },
+  "taskListNoDate": "No date",
+  "@taskListNoDate": {
+    "description": "Group header / label for tasks without a due date"
+  },
+  "taskListTaskCount": "{count, plural, =1{1 task} other{{count} tasks}}",
+  "@taskListTaskCount": {
+    "description": "Number of tasks under a group header or in the filtered list",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskListEmpty": "No tasks here",
+  "@taskListEmpty": {
+    "description": "Empty task list"
+  },
+  "taskListEmptyHint": "Tap + to add one",
+  "@taskListEmptyHint": {
+    "description": "Hint under the empty task list"
+  },
+  "taskListNoCompletedTasks": "No completed tasks",
+  "@taskListNoCompletedTasks": {
+    "description": "Empty list when showing completed tasks"
+  },
+  "taskListMoveToToday": "{count, plural, =1{Move to today} other{Move {count} to today}}",
+  "@taskListMoveToToday": {
+    "description": "Button on the Missed group that moves overdue tasks to today",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskListMovedToToday": "{count, plural, =1{Moved 1 task to today} other{Moved {count} tasks to today}}",
+  "@taskListMovedToToday": {
+    "description": "Snackbar after moving overdue tasks to today",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskListHideCompleted": "Hide completed",
+  "@taskListHideCompleted": {
+    "description": "Tooltip of the button that switches back to open tasks"
+  },
+  "taskListShowCompleted": "Show completed",
+  "@taskListShowCompleted": {
+    "description": "Tooltip of the button that shows completed tasks"
+  },
+  "taskListUrgentBanner": "Urgent tasks need attention — tap to review",
+  "@taskListUrgentBanner": {
+    "description": "Warning banner on the task list"
+  },
+  "taskListSyncing": "Syncing {percent}%",
+  "@taskListSyncing": {
+    "description": "Calendar sync progress bar",
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListTemplateSaved": "Saved template “{name}”. Long-press + to use it.",
+  "@taskListTemplateSaved": {
+    "description": "Snackbar after saving a task as a template",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListStepsAdded": "{count, plural, =1{Added 1 step} other{Added {count} steps}}",
+  "@taskListStepsAdded": {
+    "description": "Snackbar after AI split a task into steps",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskListNoCalendarEventsToday": "No calendar events today",
+  "taskListPendingPriorityTasks": "Pending Priority Tasks",
+  "@taskListPendingPriorityTasks": {
+    "description": "Title of the urgent tasks dialog"
+  },
+  "taskListHighPriority": "High Priority",
+  "taskListMediumPriority": "Medium Priority",
+  "taskListDue": "Due: {date}",
+  "@taskListDue": {
+    "description": "Due date and time of a task in the urgent tasks dialog",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListSyncOffline": "You’re offline. Showing saved calendar events.",
+  "taskListFix": "Fix",
+  "@taskListFix": {
+    "description": "Snackbar button that explains a sync problem; the sync messages name it"
+  },
+  "taskListRetry": "Retry",
+  "taskListSyncNeedsPermission": "{service} needs permission. Tap Fix to allow it.",
+  "@taskListSyncNeedsPermission": {
+    "description": "Sync problem snackbar; service is Google Calendar, Outlook, etc.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListSyncSignInExpired": "{service} sign-in expired. Tap Fix to sign in again.",
+  "@taskListSyncSignInExpired": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListSyncFailed": "{service} could not sync. Tap Fix for details.",
+  "@taskListSyncFailed": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListTemplateKeeps": "Keeps the name, note, category, priority, reminder and repeat.",
+  "@taskListTemplateKeeps": {
+    "description": "Save-as-template dialog, task without steps"
+  },
+  "taskListTemplateKeepsSteps": "{count, plural, =1{Keeps the name, note, 1 step, category, priority, reminder and repeat.} other{Keeps the name, note, {count} steps, category, priority, reminder and repeat.}}",
+  "@taskListTemplateKeepsSteps": {
+    "description": "Save-as-template dialog, task with steps",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskListYesterday": "Yesterday",
+  "@taskListYesterday": {
+    "description": "Relative due day on a task row"
+  },
+  "taskListStarred": "{name} was starred",
+  "@taskListStarred": {
+    "description": "Snackbar; name is the task name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListUnstarred": "{name} was unstarred",
+  "@taskListUnstarred": {
+    "description": "Snackbar; name is the task name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListNext": "Next: {day}",
+  "@taskListNext": {
+    "description": "Next occurrence of a repeating task; day is Today, Tomorrow or a date",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListMissedCount": "{count, plural, =1{1 missed} other{{count} missed}}",
+  "@taskListMissedCount": {
+    "description": "Missed occurrences of a repeating task",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskListStreak": "{count, plural, other{{count} streak}}",
+  "@taskListStreak": {
+    "description": "Occurrences of a repeating task done in a row",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskListSortAToZ": "A to Z",
+  "taskListSortZToA": "Z to A",
+  "taskListSortCreatedAsc": "Created Date ↑",
+  "taskListSortCreatedDesc": "Created Date ↓",
+  "taskListSortDueAsc": "Due Date ↑",
+  "taskListSortDueDesc": "Due Date ↓",
+  "taskListSortStarredFirst": "Starred First",
+  "taskListSortNonStarredFirst": "Non-Starred First",
+  "taskListSortManual": "Manual",
+  "@taskListSortManual": {
+    "description": "Sort option: the order the user dragged"
+  },
+  "taskListGroupDefault": "Default",
+  "@taskListGroupDefault": {
+    "description": "Group option: Today / Upcoming / Missed"
+  },
+  "taskListGroupByDay": "By day",
+  "taskListGroupByMonth": "By month",
+  "taskListGroupByYear": "By year",
+  "taskListCompleted": "Completed",
+  "@taskListCompleted": {
+    "description": "Task filter option"
+  },
+  "taskListPending": "Pending",
+  "@taskListPending": {
+    "description": "Task filter option"
+  },
+  "taskListFilterDate": "Date:",
+  "taskListFilterSelectedDates": "Selected dates",
+  "taskListFilterBefore": "Before",
+  "taskListFilterAfter": "After",
+  "taskListFilterSelectDates": "Select dates:",
+  "taskListFilterFeatures": "Features:",
+  "@taskListFilterFeatures": {
+    "description": "Heading over category, priority and status chips in the filter dialog"
+  },
+  "taskListFilterApply": "Apply",
+  "taskListFilterBeforeDate": "Before {date}",
+  "@taskListFilterBeforeDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListFilterAfterDate": "After {date}",
+  "@taskListFilterAfterDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskListFilteredTasks": "Filtered Tasks",
+  "@taskListFilteredTasks": {
+    "description": "Title of the filtered tasks page"
+  },
+  "taskListNoFiltersApplied": "No filters applied",
+  "taskListNoTasksFound": "No tasks found",
+  "taskListTryAdjustingFilters": "Try adjusting your filters",
+  "taskListCalendarEvents": "Calendar Events",
+  "@taskListCalendarEvents": {
+    "description": "Heading of today's calendar events on the task list"
+  },
+  "taskListCalendarEventsCount": "Calendar Events ({count})",
+  "@taskListCalendarEventsCount": {
+    "description": "Heading with the number of events",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskListSearchHint": "Search...",
+  "@taskListSearchHint": {
+    "description": "Hint in the search box"
+  },
+  "aiButtonGenerated": "Tasks generated successfully",
+  "aiButtonNetworkError": "Something went wrong. Check your network connection.",
+  "settingsTimeZoneAutomatic": "Automatic (phone's time zone)",
+  "settingsTimeZoneAutoBadge": "Auto · {zone}",
+  "@settingsTimeZoneAutoBadge": {
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTimeZoneChanged": "Times are now shown in {zone}. Reminders were moved to match.",
+  "@settingsTimeZoneChanged": {
+    "placeholders": {
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "aiAppCheckFailed": "AI could not verify this app. Register this device in Firebase App Check, or turn off App Check enforcement for AI Logic.",
+  "aiTimedOut": "AI is taking too long to answer. Try again.",
+  "aiAddInBackground": "Adding with AI… you'll get a notification.",
+  "notifChannelMessages": "App messages",
+  "notifChannelMessagesDesc": "Results of work done in the background, such as AI add"
+}

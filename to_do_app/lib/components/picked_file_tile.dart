@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 
 class PickedFileTile extends StatelessWidget {
   final File? pickedFile;
@@ -15,8 +16,8 @@ class PickedFileTile extends StatelessWidget {
         tileColor: Theme.of(context).colorScheme.secondary,
         leading: Icon(Icons.insert_drive_file),
         title: Text(pickedFile!.path.split('/').last),
-        subtitle: Text("${pickedFile!.lengthSync()} bytes"),
-        trailing: IconButton(icon: Icon(Icons.close), onPressed: () {}),
+        subtitle: Text(context.l10n.taskEditFileBytes(pickedFile!.lengthSync())),
+        trailing: IconButton(tooltip: MaterialLocalizations.of(context).closeButtonTooltip, icon: Icon(Icons.close), onPressed: () {}),
       ),
     );
   }

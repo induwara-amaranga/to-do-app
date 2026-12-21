@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 //import 'package:to_do_app/pages/task_page.dart';
 
@@ -22,15 +23,18 @@ class _BottomNavBarState extends State<TaskBottomNavBar> {
   @override
   Widget build(BuildContext context) {
     return BottomNavigationBar(
-      items: const <BottomNavigationBarItem>[
+      items: <BottomNavigationBarItem>[
         BottomNavigationBarItem(
-          icon: Icon(Icons.calendar_today),
-          label: 'Calender',
+          icon: const Icon(Icons.calendar_today),
+          label: context.l10n.navCalendar,
         ),
-        BottomNavigationBarItem(icon: Icon(Icons.checklist), label: 'Tasks'),
         BottomNavigationBarItem(
-          icon: Icon(Icons.insights),
-          label: 'Statistics',
+          icon: const Icon(Icons.checklist),
+          label: context.l10n.navTasks,
+        ),
+        BottomNavigationBarItem(
+          icon: const Icon(Icons.insights),
+          label: context.l10n.navStatistics,
         ),
       ],
       currentIndex: current,

@@ -1,3 +1,4 @@
+import 'package:to_do_app/themes/app_colors.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import 'package:to_do_app/components/pick_timetable_dialog.dart';
 import 'package:to_do_app/components/search_bar.dart' as sb;
 import 'package:to_do_app/components/tile_view_time_table_tile.dart';
 import 'package:to_do_app/data/file_database_repository.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/sorting_mode.dart';
 import 'package:to_do_app/providers/file_search_provider.dart';
 import 'package:to_do_app/providers/file_sort_provider.dart';
@@ -65,13 +67,13 @@ class _SavedTimetablesPageState extends State<SavedTimetablesPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          '   Saved Timetables ',
+          '   ${context.l10n.savedTimetables} ',
           style: TextStyle(
             fontFamily: 'Manrope',
             fontWeight: FontWeight.w900,
             fontSize: 20,
             letterSpacing: -0.4,
-            color: Theme.of(context).colorScheme.primary,
+            color: context.appColors.accent,
           ),
         ),
         actions: [
@@ -84,7 +86,10 @@ class _SavedTimetablesPageState extends State<SavedTimetablesPage> {
                       padding: EdgeInsets.zero,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [Text("Sort by"), Icon(Icons.chevron_right)],
+                        children: [
+                          Text(context.l10n.screensFilesSortBy),
+                          Icon(Icons.chevron_right),
+                        ],
                       ),
                       onSelected: (subValue) {
                         final sortingProvider =
@@ -143,7 +148,10 @@ class _SavedTimetablesPageState extends State<SavedTimetablesPage> {
                     child: PopupMenuButton<String>(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [Text("View"), Icon(Icons.chevron_right)],
+                        children: [
+                          Text(context.l10n.screensFilesView),
+                          Icon(Icons.chevron_right),
+                        ],
                       ),
                       onSelected: (subValue) {
                         final viewProvider = context.read<ViewProvider>();
@@ -166,11 +174,11 @@ class _SavedTimetablesPageState extends State<SavedTimetablesPage> {
                               //value: 'Refresh',
                               value: "listView",
                               //value: 'Refresh',
-                              child: Text("List View"),
+                              child: Text(context.l10n.screensFilesListView),
                             ),
                             PopupMenuItem<String>(
                               value: "tilesView",
-                              child: Text("Tiles View"),
+                              child: Text(context.l10n.screensFilesTilesView),
                             ),
                           ],
                     ),

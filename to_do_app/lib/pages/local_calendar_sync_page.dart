@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:to_do_app/components/sync_page_widgets.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/services/local_calendar_service.dart';
 import 'package:to_do_app/providers/calendar_sync_provider.dart';
 
@@ -65,14 +66,14 @@ class _LocalCalendarSyncPageState extends State<LocalCalendarSyncPage> {
     if (selected.isEmpty) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text("No calendars selected")));
+      ).showSnackBar(SnackBar(content: Text(context.l10n.syncNoCalendarsSelected)));
 
       return [];
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text("${selected.length} calendar(s) selected for sync"),
+        content: Text(context.l10n.syncCalendarsSelected(selected.length)),
       ),
     );
     return selected;
@@ -163,20 +164,20 @@ class _LocalCalendarSyncPageState extends State<LocalCalendarSyncPage> {
   @override
   Widget build(BuildContext context) {
     final todoCalendarId = widget.db.syncToCalendars["local"];
+    final l = context.l10n;
     return Scaffold(
-      appBar: syncAppBar(context, "Sync Device Calendars"),
+      appBar: syncAppBar(context, l.syncDevicePageTitle),
       body: SyncPageBody(
         children: [
-          const ProviderAccountCard(
-            name: "Device Calendar",
+          ProviderAccountCard(
+            name: l.syncProviderDeviceCalendar,
             brandIcon: BrandIcon.deviceCalendar,
-            subtitle: "On this device",
+            subtitle: l.syncOnThisDevice,
           ),
           CalendarSection(
-            title: "Import events",
-            description:
-                "Copy events from these calendars into your task list as editable tasks.",
-            actionLabel: "Import",
+            title: l.syncImportEventsTitle,
+            description: l.syncImportEventsDescription,
+            actionLabel: l.syncImportAction,
             loading: isImportLoading,
             onRefresh: _refreshCalendars,
             onApply: _importSelected,
@@ -184,33 +185,32 @@ class _LocalCalendarSyncPageState extends State<LocalCalendarSyncPage> {
               for (final cal in calendars)
                 if (cal.id != todoCalendarId)
                   CalendarCheckRow(
-                    name: cal.name ?? 'Unnamed Calendar',
-                    account: cal.accountName ?? 'Unknown account',
+                    name: cal.name ?? l.syncUnnamedCalendar,
+                    account: cal.accountName ?? l.syncUnknownAccount,
                     checked: importCalendars[cal.id] ?? false,
                     onChanged: (v) => _toggleImportCalendar(cal.id!, v),
                   ),
             ],
           ),
           CalendarSection(
-            title: "View-only events",
-            description:
-                "Show events from these calendars in your task list without importing them.",
-            actionLabel: "Show events",
+            title: l.syncViewOnlyTitle,
+            description: l.syncViewOnlyDescription,
+            actionLabel: l.syncShowEventsAction,
             loading: isViewOnlyLoading,
             onRefresh: _refreshCalendars,
             onApply: _showViewOnly,
             children: [
               for (final cal in calendars)
                 CalendarCheckRow(
-                  name: cal.name ?? 'Unnamed Calendar',
-                  account: cal.accountName ?? 'Unknown account',
+                  name: cal.name ?? l.syncUnnamedCalendar,
+                  account: cal.accountName ?? l.syncUnknownAccount,
                   checked: syncCalendars[cal.id] ?? false,
                   onChanged: (v) => _toggleSyncCalendar(cal.id!, v),
                 ),
             ],
           ),
           SyncTasksSection(
-            calendarName: "device calendar",
+            calendarName: l.syncDeviceCalendarInSentence,
             value: syncToCalendar ?? false,
             syncing: isSyncing,
             onChanged: _setSyncEnabled,

@@ -12,6 +12,7 @@ import 'package:to_do_app/providers/settings_providers.dart';
 import 'package:to_do_app/providers/sorting_provider.dart';
 import 'package:to_do_app/providers/view_provider.dart';
 import 'package:to_do_app/themes/app_colors.dart';
+import 'package:to_do_app/themes/dark_controls.dart';
 import 'package:to_do_app/themes/theme_provider.dart';
 
 import '../helpers/test_data.dart';
@@ -171,7 +172,12 @@ void main() {
       await t.pumpWidget(const SizedBox());
       l = await Launch.start(t, db);
       expect(l.theme.isDarkMode, isTrue);
-      expect(l.theme.themeData.extension<AppColors>()!.accent, teal);
+      expect(l.theme.accent, teal);
+      // Shown lightened so it reads on the dark background.
+      expect(
+        l.theme.themeData.extension<AppColors>()!.accent,
+        readableOnDark(teal),
+      );
     });
 
     testWidgets('unknown saved names fall back to the defaults', (t) async {

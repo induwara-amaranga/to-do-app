@@ -1,5 +1,6 @@
 import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 //import 'package:googleapis/cloudsearch/v1.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:to_do_app/components/create_task_sheet.dart';
@@ -7,6 +8,7 @@ import 'package:to_do_app/components/sync_tile.dart';
 import 'package:to_do_app/components/task_page_bottom_nav_bar.dart';
 import 'package:to_do_app/components/task_tile.dart';
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/sub_task.dart';
 import 'package:to_do_app/models/task.dart';
@@ -472,7 +474,7 @@ class _CalendarPageState extends State<CalendarPage> {
         () => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Text(
-            'Tasks',
+            context.l10n.navTasks,
             style: TextStyle(
               fontWeight: FontWeight.bold,
               color: context.appColors.accent,
@@ -571,6 +573,12 @@ class _CalendarPageState extends State<CalendarPage> {
     calTasksForSelectedDay = _getCalTasksForDay(selectedDay);
   }
 
+  /// The app language for [TableCalendar]'s header, if intl has date data
+  /// for it (English otherwise, rather than throwing).
+  /// (AppStrings.use already resolved it to one whose date data is loaded.)
+  static String _calendarLocale(BuildContext context) =>
+      Intl.defaultLocale ?? 'en_US';
+
   @override
   Widget build(BuildContext context) {
     _indexDays();
@@ -579,7 +587,7 @@ class _CalendarPageState extends State<CalendarPage> {
       appBar: AppBar(
         centerTitle: true,
         title: Text(
-          'Calendar',
+          context.l10n.navCalendar,
           style: TextStyle(
             fontFamily: 'Manrope',
             fontWeight: FontWeight.w800,
@@ -604,6 +612,8 @@ class _CalendarPageState extends State<CalendarPage> {
               ],
             ),
             child: TableCalendar(
+              // Month and weekday names follow the app language.
+              locale: _calendarLocale(context),
               startingDayOfWeek:
                   DateTimeUtilsHelper.startingDayOfWeekFromSetting(
                     db.settings.firstDayOfWeek,
@@ -640,10 +650,9 @@ class _CalendarPageState extends State<CalendarPage> {
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
-              availableCalendarFormats: const {
-                CalendarFormat.month: 'Month',
-
-                CalendarFormat.week: 'Week',
+              availableCalendarFormats: {
+                CalendarFormat.month: context.l10n.screensCalendarMonth,
+                CalendarFormat.week: context.l10n.screensCalendarWeek,
               },
               calendarFormat: calendarFormat,
               onFormatChanged: (format) {
@@ -678,7 +687,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   fontSize: 15,
                   color: Theme.of(
                     context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.35),
+                  ).colorScheme.onSurface.withValues(alpha: 0.5),
                 ),
                 todayDecoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.tertiary,
@@ -755,7 +764,7 @@ class _CalendarPageState extends State<CalendarPage> {
                       taskName: "",
                       taskNote: "",
                       initialSubtasks: [],
-                      buttonText: "Add Task",
+                      buttonText: context.l10n.addTaskButton,
 
                       onSave: (taskDetails) {
                         // setState(() {

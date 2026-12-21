@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:to_do_app/themes/app_colors.dart';
+import 'package:to_do_app/themes/dark_controls.dart';
 import 'package:to_do_app/themes/dark_mode.dart';
 import 'package:to_do_app/themes/light_mode.dart';
 
@@ -13,6 +14,13 @@ import 'package:to_do_app/themes/light_mode.dart';
 /// surface, so only the accent tokens change.
 ThemeData buildAppTheme({required bool dark, required Color accent}) {
   if (accent == kAccent) return dark ? darkMode : lightMode;
+
+  if (dark) {
+    // A deep accent is lightened (same hue) until it reads on the dark
+    // background; the Material controls follow it.
+    final colors = AppColors.dark.withAccent(readableOnDark(accent), dark: true);
+    return withDarkControls(darkMode.copyWith(extensions: [colors]), colors);
+  }
 
   final base = dark ? darkMode : lightMode;
   final ink = onAccentFor(accent);

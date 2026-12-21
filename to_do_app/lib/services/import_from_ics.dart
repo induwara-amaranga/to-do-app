@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:icalendar_parser/icalendar_parser.dart';
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/services/notification_service.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
@@ -49,7 +50,9 @@ class ImportFromIcsService {
 
           return {
             'taskName':
-                event['SUMMARY'] ?? event['summary'] ?? 'Untitled Event',
+                event['SUMMARY'] ??
+                event['summary'] ??
+                AppStrings.current.screensIcsUntitledEvent,
             'taskNote': event['DESCRIPTION'] ?? event['description'] ?? '',
             'dueDate': startDate,
             'dueTime': startDate,
@@ -130,7 +133,9 @@ class ImportFromIcsService {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${parsedTasks.length} tasks imported successfully!'),
+          content: Text(
+            context.l10n.screensIcsImported(parsedTasks.length),
+          ),
           backgroundColor: Colors.green,
         ),
       );

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/components/app_bar_options_sheet.dart';
 import 'package:to_do_app/components/my_tab_bar.dart';
 import 'package:to_do_app/components/search_bar.dart' as sb;
@@ -21,7 +22,13 @@ class TaskPageAppBar extends StatefulWidget {
   onCategoryChanged;
   final List<String> hidingCategories;
 
+  /// Sticky-note button: tap starts a new note, long-press opens them all.
+  final VoidCallback? onNewNote;
+  final VoidCallback? onOpenNotes;
+
   const TaskPageAppBar({
+    this.onNewNote,
+    this.onOpenNotes,
     super.key,
     required this.db,
     required this.hidingCategories,
@@ -108,6 +115,10 @@ class _TaskPageAppBarState extends State<TaskPageAppBar>
                     Row(
                       children: [
                         IconButton(
+                          tooltip:
+                              MaterialLocalizations.of(
+                                context,
+                              ).openAppDrawerTooltip,
                           icon: Icon(
                             Icons.menu,
                             color: Theme.of(context).colorScheme.onPrimary,
@@ -115,12 +126,23 @@ class _TaskPageAppBarState extends State<TaskPageAppBar>
                           onPressed: widget.openDrawer,
                         ),
                         const Spacer(),
+                        if (widget.onNewNote != null)
+                          IconButton(
+                            key: const ValueKey('sticky_note_button'),
+                            icon: Icon(
+                              Icons.sticky_note_2_outlined,
+                              color: Theme.of(context).colorScheme.onPrimary,
+                            ),
+                            tooltip: context.l10n.stickyNotesButton,
+                            onPressed: widget.onNewNote,
+                            onLongPress: widget.onOpenNotes,
+                          ),
                         IconButton(
                           icon: Icon(
                             Icons.tune_rounded,
                             color: Theme.of(context).colorScheme.onPrimary,
                           ),
-                          tooltip: "View options",
+                          tooltip: context.l10n.viewOptions,
                           onPressed: () => _showOptionsSheet(context),
                         ),
                       ],

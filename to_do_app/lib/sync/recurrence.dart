@@ -18,6 +18,9 @@
 /// UTC is the caller's job; see [RepeatSeries].
 library;
 
+import 'package:intl/intl.dart';
+import 'package:to_do_app/l10n/l10n.dart';
+
 enum Freq { daily, weekly, monthly, yearly }
 
 class ByDay {
@@ -267,14 +270,14 @@ class RRule {
     }
   }
 
-  /// "Every 2 weeks on Mon, Wed, 10 times" style text for the UI.
-  String describe(DateTime start) {
-    String every(String unit, String plural) =>
-        interval == 1 ? unit : 'Every $interval $plural';
+  /// "Every 2 weeks on Mon, Wed, 10 times" style text for the UI, in the
+  /// app language ([l] defaults to [AppStrings.current]).
+  String describe(DateTime start, [AppLocalizations? l]) {
+    l ??= AppStrings.current;
     String base;
     switch (freq) {
       case Freq.daily:
-        base = every('Daily', 'days');
+        base = interval == 1 ? l.taskEditRuleDaily : l.taskEditRuleEveryNDays(interval);
       case Freq.weekly:
         final days =
             byDay.isEmpty
@@ -283,29 +286,44 @@ class RRule {
         final isWeekdays =
             days.length == 5 && days.every((d) => d <= 5) && interval == 1;
         if (isWeekdays) {
-          base = 'Every weekday';
+          base = l.taskEditRuleEveryWeekday;
         } else if (days.length == 7 && interval == 1) {
-          base = 'Daily';
+          base = l.taskEditRuleDaily;
         } else {
+          final names = days.map(weekdayName).join(', ');
           base =
-              '${interval == 1 ? 'Weekly' : 'Every $interval weeks'} on ${days.map((d) => weekdayShort[d - 1]).join(', ')}';
+              interval == 1
+                  ? l.taskEditRuleWeeklyOn(names)
+                  : l.taskEditRuleEveryNWeeksOn(interval, names);
         }
       case Freq.monthly:
-        final pre = interval == 1 ? 'Monthly' : 'Every $interval months';
         if (byDay.isNotEmpty && byDay.first.ordinal != null) {
-          final o = byDay.first.ordinal!;
-          final nth = o == -1 ? 'last' : ordinalWord(o);
-          base = '$pre on the $nth ${weekdayShort[byDay.first.weekday - 1]}';
+          final nth = ordinalLabel(byDay.first.ordinal!, l);
+          final wd = weekdayName(byDay.first.weekday);
+          base =
+              interval == 1
+                  ? l.taskEditRuleMonthlyOnNth(nth, wd)
+                  : l.taskEditRuleEveryNMonthsOnNth(interval, nth, wd);
         } else {
-          base = '$pre on day ${byMonthDay ?? start.day}';
+          final day = byMonthDay ?? start.day;
+          base =
+              interval == 1
+                  ? l.taskEditRuleMonthlyOnDay(day)
+                  : l.taskEditRuleEveryNMonthsOnDay(interval, day);
         }
       case Freq.yearly:
+        final date = localizedDate(start, 'd MMM', DateFormat.MMMd);
         base =
-            '${interval == 1 ? 'Yearly' : 'Every $interval years'} on ${start.day} ${monthShort[start.month - 1]}';
+            interval == 1
+                ? l.taskEditRuleYearlyOn(date)
+                : l.taskEditRuleEveryNYearsOn(interval, date);
     }
-    if (count != null) return '$base, $count times';
+    if (count != null) return l.taskEditRuleTimes(count!, base);
     if (until != null) {
-      return '$base, until ${until!.day} ${monthShort[until!.month - 1]} ${until!.year}';
+      return l.taskEditRuleUntil(
+        base,
+        localizedDate(until!, 'd MMM y', DateFormat.yMMMd),
+      );
     }
     return base;
   }
@@ -328,6 +346,53 @@ const monthShort = [
 
 String ordinalWord(int n) =>
     const {1: '1st', 2: '2nd', 3: '3rd', 4: '4th'}[n] ?? '${n}th';
+
+/// "2nd", "last" (-1) in the app language, for "on the 2nd Tue" texts.
+String ordinalLabel(int n, [AppLocalizations? l]) {
+  l ??= AppStrings.current;
+  return switch (n) {
+    -1 => l.taskEditOrdinalLast,
+    1 => l.taskEditOrdinal1,
+    2 => l.taskEditOrdinal2,
+    3 => l.taskEditOrdinal3,
+    4 => l.taskEditOrdinal4,
+    _ => '$n',
+  };
+}
+
+/// Short weekday name (1 = Monday) in the app language: "Mon", "月", "周一".
+String weekdayName(int weekday) =>
+    DateFormat.E().format(DateTime(2024, 1, weekday)); // 1 Jan 2024 = Monday
+
+/// Short month name (1 = January) in the app language.
+String monthName(int month) => DateFormat.MMM().format(DateTime(2024, month));
+
+/// [d] as text in the app language: English keeps the app's usual
+/// [enPattern] ("7 Dec"); other languages use their own order from
+/// [skeleton] (e.g. `DateFormat.MMMd` gives "12月7日").
+String localizedDate(
+  DateTime d,
+  String enPattern,
+  DateFormat Function() skeleton,
+) =>
+    Intl.getCurrentLocale().startsWith('en')
+        ? DateFormat(enPattern).format(d)
+        : skeleton().format(d);
+
+/// Display label for a stored `repeatType` value ("none", "daily", ...).
+/// The stored value itself never changes.
+String repeatTypeLabel(String repeatType, [AppLocalizations? l]) {
+  l ??= AppStrings.current;
+  return switch (repeatType.toLowerCase()) {
+    'none' => l.taskEditRepeatNone,
+    'daily' => l.taskEditRepeatDaily,
+    'weekly' => l.taskEditRepeatWeekly,
+    'monthly' => l.taskEditRepeatMonthly,
+    'yearly' => l.taskEditRepeatYearly,
+    'custom' => l.taskEditRepeatCustom,
+    _ => repeatType,
+  };
+}
 
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 

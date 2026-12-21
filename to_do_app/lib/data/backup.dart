@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:to_do_app/data/database.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:uuid/uuid.dart';
 
@@ -42,16 +43,14 @@ class BackupCodec {
     try {
       raw = jsonDecode(text);
     } on FormatException {
-      throw const FormatException('The backup file is damaged.');
+      throw FormatException(AppStrings.current.screensBackupDamaged);
     }
     if (raw is! Map || raw['format'] != format) {
-      throw const FormatException('This is not a To-Do backup file.');
+      throw FormatException(AppStrings.current.screensBackupNotBackup);
     }
     final m = raw;
     if ((m['version'] as num? ?? 0) > version) {
-      throw const FormatException(
-        'This backup was made by a newer version of the app. Update the app first.',
-      );
+      throw FormatException(AppStrings.current.screensBackupTooNew);
     }
     final tasks = (m['tasks'] as List? ?? const [])
         .map(Task.fromMap)

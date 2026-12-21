@@ -1,5 +1,6 @@
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
+import 'package:to_do_app/l10n/l10n.dart';
 import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/settings.dart';
 import 'package:to_do_app/themes/app_colors.dart';
@@ -28,12 +29,12 @@ class SyncTile extends StatelessWidget {
     return _defaultColor;
   }
 
-  String _providerName(String source) {
+  String _providerName(AppLocalizations l, String source) {
     final s = source.toLowerCase();
-    if (s.contains('google')) return 'Google Calendar';
-    if (s.contains('outlook')) return 'Outlook Calendar';
-    if (s.contains('local')) return 'Device Calendar';
-    return 'Calendar';
+    if (s.contains('google')) return l.syncProviderGoogleCalendar;
+    if (s.contains('outlook')) return l.syncProviderOutlookCalendar;
+    if (s.contains('local')) return l.syncProviderDeviceCalendarTitle;
+    return l.syncCalendarFallbackName;
   }
 
   String _formatTime(String? date, String? time) {
@@ -75,8 +76,8 @@ class SyncTile extends StatelessWidget {
     final Color accent = _accentColor(source);
     final String subtitle =
         timeStr.isEmpty
-            ? _providerName(source)
-            : '$timeStr · ${_providerName(source)}';
+            ? _providerName(context.l10n, source)
+            : '$timeStr · ${_providerName(context.l10n, source)}';
 
     return Material(
       color: Colors.transparent,
