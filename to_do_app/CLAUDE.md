@@ -76,7 +76,7 @@ App Check). `firebase_ai` aborts a request when the App Check token cannot
 be fetched, so `AiTaskService` then retries once through a second Firebase
 app without App Check (`ai-without-app-check`); Firebase accepts that only
 while App Check is not enforced for AI Logic, otherwise
-`AiAppCheckException` is shown.
+`AiAppCheckException` is shown. Usage-limit errors (`QuotaExceeded`, 429, RESOURCE_EXHAUSTED) become `AiQuotaException` and pause AI calls for `AiTaskService.quotaPause` (5 min; callers fail fast, AI add uses the parser); overloaded/503 errors become `AiBusyException`. `AiTaskService.messageFor` gives the user-facing text and `ClipboardTaskResult.doneMessage` says why AI add went without AI.
 
 ## Architecture
 

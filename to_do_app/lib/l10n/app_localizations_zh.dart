@@ -2528,6 +2528,22 @@ class AppLocalizationsZh extends AppLocalizations {
       'AI 无法验证此应用。请在 Firebase App Check 中注册此设备，或关闭 AI Logic 的 App Check 强制执行。';
 
   @override
+  String get aiQuotaReached => 'AI 已达到使用上限，请稍后再试。';
+
+  @override
+  String get aiBusy => 'AI 当前繁忙，请一分钟后再试。';
+
+  @override
+  String aiAddDoneQuota(String name) {
+    return '已在不使用 AI 的情况下添加“$name”（已达到 AI 使用上限）';
+  }
+
+  @override
+  String aiAddDoneBusy(String name) {
+    return '已在不使用 AI 的情况下添加“$name”（AI 繁忙）';
+  }
+
+  @override
   String get aiTimedOut => 'AI 响应时间过长，请重试。';
 
   @override

@@ -4218,6 +4218,30 @@ abstract class AppLocalizations {
   /// **'AI could not verify this app. Register this device in Firebase App Check, or turn off App Check enforcement for AI Logic.'**
   String get aiAppCheckFailed;
 
+  /// No description provided for @aiQuotaReached.
+  ///
+  /// In en, this message translates to:
+  /// **'AI has reached its usage limit. Try again later.'**
+  String get aiQuotaReached;
+
+  /// No description provided for @aiBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'AI is busy right now. Try again in a minute.'**
+  String get aiBusy;
+
+  /// No description provided for @aiAddDoneQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'Added “{name}” without AI (AI usage limit reached)'**
+  String aiAddDoneQuota(String name);
+
+  /// No description provided for @aiAddDoneBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Added “{name}” without AI (AI was busy)'**
+  String aiAddDoneBusy(String name);
+
   /// No description provided for @aiTimedOut.
   ///
   /// In en, this message translates to:

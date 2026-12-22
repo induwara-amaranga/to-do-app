@@ -31,10 +31,7 @@ class AiAddService {
       await NotificationService.showMessage(
         id: notificationId,
         title: l.aiAddLabel,
-        body:
-            result.usedAi
-                ? l.aiAddDone(result.name)
-                : l.aiAddDoneWithoutAi(result.name),
+        body: result.doneMessage(l),
       );
     }
     return (task: task, result: result);

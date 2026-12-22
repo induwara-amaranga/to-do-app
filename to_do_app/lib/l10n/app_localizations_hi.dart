@@ -2638,6 +2638,23 @@ class AppLocalizationsHi extends AppLocalizations {
       'AI इस ऐप को सत्यापित नहीं कर सका। Firebase App Check में इस डिवाइस को पंजीकृत करें, या AI Logic के लिए App Check लागू करना बंद करें।';
 
   @override
+  String get aiQuotaReached =>
+      'AI की उपयोग सीमा पूरी हो गई है। बाद में फिर कोशिश करें।';
+
+  @override
+  String get aiBusy => 'AI अभी व्यस्त है। एक मिनट में फिर कोशिश करें।';
+
+  @override
+  String aiAddDoneQuota(String name) {
+    return '“$name” बिना AI के जोड़ा गया (AI की उपयोग सीमा पूरी हो गई)';
+  }
+
+  @override
+  String aiAddDoneBusy(String name) {
+    return '“$name” बिना AI के जोड़ा गया (AI व्यस्त था)';
+  }
+
+  @override
   String get aiTimedOut =>
       'AI जवाब देने में बहुत समय ले रहा है। फिर से कोशिश करें।';
 

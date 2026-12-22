@@ -74,15 +74,18 @@ class _SplitStepsSheetState extends State<SplitStepsSheet> {
             Icon(Icons.cloud_off_outlined, size: 40, color: colors.muted),
             const SizedBox(height: 8),
             Text(
-              _error is AiNotSetUpException
-                  ? l.taskEditAiNotSetUp
-                  : _error is AiDisabledException
-                  ? l.taskEditAiTurnedOff
-                  : _error is AiAppCheckException
-                  ? l.aiAppCheckFailed
-                  : _error is AiTimeoutException
-                  ? l.aiTimedOut
+              // Anything not recognised keeps the sheet's own message.
+              AiTaskService.limitKind(_error!) != null ||
+                      _error is AiNotSetUpException ||
+                      _error is AiDisabledException ||
+                      _error is AiAppCheckException ||
+                      _error is AiTimeoutException
+                  ? AiTaskService.messageFor(
+                    AiTaskService.limitKind(_error!) ?? _error,
+                    l,
+                  )
                   : l.taskEditAiSuggestionsFailed,
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             OutlinedButton(onPressed: _fetch, child: Text(l.taskEditTryAgain)),

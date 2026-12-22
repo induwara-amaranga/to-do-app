@@ -2677,6 +2677,23 @@ class AppLocalizationsEs extends AppLocalizations {
       'La IA no pudo verificar esta app. Registra este dispositivo en Firebase App Check o desactiva la aplicación obligatoria de App Check para AI Logic.';
 
   @override
+  String get aiQuotaReached =>
+      'La IA alcanzó su límite de uso. Inténtalo más tarde.';
+
+  @override
+  String get aiBusy => 'La IA está ocupada ahora. Inténtalo en un minuto.';
+
+  @override
+  String aiAddDoneQuota(String name) {
+    return 'Se añadió “$name” sin IA (se alcanzó el límite de uso de la IA)';
+  }
+
+  @override
+  String aiAddDoneBusy(String name) {
+    return 'Se añadió “$name” sin IA (la IA estaba ocupada)';
+  }
+
+  @override
   String get aiTimedOut =>
       'La IA está tardando demasiado en responder. Inténtalo de nuevo.';
 

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:to_do_app/l10n/app_localizations.dart';
 import 'package:to_do_app/services/ai_settings.dart';
 import 'package:to_do_app/services/firebase_setup.dart';
 
@@ -27,6 +29,9 @@ class AiTaskService {
     if (!settings.enabled) {
       throw const AiDisabledException();
     }
+    // Right after the usage limit was hit, don't send requests that will
+    // only fail again; callers fall back at once (AI add uses the parser).
+    if (isPaused) throw const AiQuotaException();
     final prompt = buildPrompt(
       goal: goal,
       timeframe: timeframe,
@@ -55,6 +60,7 @@ class AiTaskService {
         return await run(FirebaseAI.googleAI());
       } catch (e) {
         if (e is AiTimeoutException) rethrow;
+        throwIfLimited(e, settings.model);
         if (!isAppCheckFailure(e)) {
           // The UI shows a short message; the cause is only in the debug log.
           debugPrint('AI call failed (model ${settings.model}): $e');
@@ -76,11 +82,76 @@ class AiTaskService {
       rethrow;
     } catch (e) {
       _skipAppCheck = false;
+      throwIfLimited(e, settings.model);
       debugPrint('AI call without App Check failed (model ${settings.model}): $e');
       if (isAppCheckFailure(e)) throw const AiAppCheckException();
       throw Exception('Error during AI call: $e');
     }
   }
+
+  /// After the usage limit is hit, AI calls fail at once for this long.
+  static const quotaPause = Duration(minutes: 5);
+
+  static DateTime? _pausedUntil;
+
+  /// The time, replaceable in tests.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
+  @visibleForTesting
+  static void resetPause() => _pausedUntil = null;
+
+  /// True during the [quotaPause] after a usage-limit error.
+  static bool get isPaused {
+    final until = _pausedUntil;
+    return until != null && clock().isBefore(until);
+  }
+
+  /// Throws [AiQuotaException] or [AiBusyException] if [e] is one of those
+  /// (and starts the pause after a usage-limit error).
+  @visibleForTesting
+  static void throwIfLimited(Object e, String model) {
+    final kind = limitKind(e);
+    if (kind == null) return;
+    debugPrint('AI call refused (model $model): $e');
+    if (kind is AiQuotaException) _pausedUntil = clock().add(quotaPause);
+    throw kind;
+  }
+
+  /// [e] as [AiQuotaException] (usage limit / rate limit, HTTP 429) or
+  /// [AiBusyException] (model overloaded or unavailable, HTTP 503), or null
+  /// for anything else.
+  static Exception? limitKind(Object e) {
+    if (e is AiQuotaException || e is QuotaExceeded) {
+      return const AiQuotaException();
+    }
+    if (e is AiBusyException) return const AiBusyException();
+    final text = '$e'.toLowerCase();
+    if (text.contains('resource_exhausted') ||
+        text.contains('quota') ||
+        text.contains('rate limit') ||
+        text.contains('too many requests') ||
+        RegExp(r'\b429\b').hasMatch(text)) {
+      return const AiQuotaException();
+    }
+    if (text.contains('overloaded') ||
+        text.contains('unavailable') ||
+        RegExp(r'\b503\b').hasMatch(text)) {
+      return const AiBusyException();
+    }
+    return null;
+  }
+
+  /// What to tell the user when an AI call failed with [e].
+  static String messageFor(Object? e, AppLocalizations l) => switch (e) {
+    AiNotSetUpException() => l.taskEditAiNotSetUp,
+    AiDisabledException() => l.taskEditAiTurnedOff,
+    AiAppCheckException() => l.aiAppCheckFailed,
+    AiQuotaException() => l.aiQuotaReached,
+    AiBusyException() => l.aiBusy,
+    AiTimeoutException() || TimeoutException() => l.aiTimedOut,
+    _ => l.aiButtonNetworkError,
+  };
 
   /// Longest wait for one answer before giving up.
   static const timeout = Duration(seconds: 60);
@@ -217,6 +288,21 @@ Return the task as a JSON array with exactly one element.
         : [decoded];
     return {'success': true, 'tasks': tasks};
   }
+}
+
+/// The AI usage limit of the Firebase project was reached (shared by every
+/// user of the app); it resets later.
+class AiQuotaException implements Exception {
+  const AiQuotaException();
+  @override
+  String toString() => 'AI has reached its usage limit.';
+}
+
+/// The model is overloaded or unavailable for a moment.
+class AiBusyException implements Exception {
+  const AiBusyException();
+  @override
+  String toString() => 'AI is busy right now.';
 }
 
 /// AI was switched off in Remote Config (`ai_enabled` = false).

@@ -717,11 +717,7 @@ class _TaskPageState extends State<TaskPage>
         SnackBar(
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 6),
-          content: Text(
-            result.usedAi
-                ? l.aiAddDone(result.name)
-                : l.aiAddDoneWithoutAi(result.name),
-          ),
+          content: Text(result.doneMessage(l)),
           action:
               task == null
                   ? null

@@ -1862,6 +1862,24 @@
     }
   },
   "aiAppCheckFailed": "AI could not verify this app. Register this device in Firebase App Check, or turn off App Check enforcement for AI Logic.",
+  "aiQuotaReached": "AI has reached its usage limit. Try again later.",
+  "aiBusy": "AI is busy right now. Try again in a minute.",
+  "aiAddDoneQuota": "Added “{name}” without AI (AI usage limit reached)",
+  "@aiAddDoneQuota": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "aiAddDoneBusy": "Added “{name}” without AI (AI was busy)",
+  "@aiAddDoneBusy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "aiTimedOut": "AI is taking too long to answer. Try again.",
   "aiAddInBackground": "Adding with AI… you'll get a notification.",
   "notifChannelMessages": "App messages",

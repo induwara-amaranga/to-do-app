@@ -2641,6 +2641,23 @@ class AppLocalizationsSi extends AppLocalizations {
       'AI හට මෙම යෙදුම තහවුරු කළ නොහැකි විය. Firebase App Check හි මෙම උපාංගය ලියාපදිංචි කරන්න, නැතහොත් AI Logic සඳහා App Check බලාත්මක කිරීම අක්‍රිය කරන්න.';
 
   @override
+  String get aiQuotaReached =>
+      'AI භාවිත සීමාවට ළඟා වී ඇත. පසුව නැවත උත්සාහ කරන්න.';
+
+  @override
+  String get aiBusy => 'AI දැන් කාර්යබහුලයි. මිනිත්තුවකින් නැවත උත්සාහ කරන්න.';
+
+  @override
+  String aiAddDoneQuota(String name) {
+    return '“$name” AI නොමැතිව එක් කළා (AI භාවිත සීමාවට ළඟා විය)';
+  }
+
+  @override
+  String aiAddDoneBusy(String name) {
+    return '“$name” AI නොමැතිව එක් කළා (AI කාර්යබහුල විය)';
+  }
+
+  @override
   String get aiTimedOut =>
       'AI පිළිතුරු දීමට වැඩි කාලයක් ගනී. නැවත උත්සාහ කරන්න.';
 

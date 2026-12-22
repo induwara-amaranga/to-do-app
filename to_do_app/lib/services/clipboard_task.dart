@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:to_do_app/l10n/app_localizations.dart';
 import 'package:to_do_app/models/settings.dart';
 import 'package:to_do_app/services/ai_task_service.dart';
 import 'package:to_do_app/services/quick_add_parser.dart';
@@ -30,6 +31,16 @@ class ClipboardTaskResult {
   });
 
   String get name => details['taskName'] as String;
+
+  /// "Added …", saying why AI wasn't used when the limit or a busy model
+  /// was the reason.
+  String doneMessage(AppLocalizations l) {
+    if (usedAi) return l.aiAddDone(name);
+    final kind = aiError == null ? null : AiTaskService.limitKind(aiError!);
+    if (kind is AiQuotaException) return l.aiAddDoneQuota(name);
+    if (kind is AiBusyException) return l.aiAddDoneBusy(name);
+    return l.aiAddDoneWithoutAi(name);
+  }
 }
 
 /// Turns copied text into a task for the "AI add" home-screen widget:

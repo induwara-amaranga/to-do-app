@@ -57,21 +57,12 @@ class _AiGenerationButtonState extends State<AiGenerationButton> {
     setState(() => isLoading = false);
     widget.onResult?.call(result);
     final l = context.l10n;
-    final e = result.aiError;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           result.usedAi
               ? '✅ ${l.aiButtonGenerated}'
-              : '⚠️ ${e is AiNotSetUpException
-                  ? l.taskEditAiNotSetUp
-                  : e is AiDisabledException
-                  ? l.taskEditAiTurnedOff
-                  : e is AiAppCheckException
-                  ? l.aiAppCheckFailed
-                  : e is AiTimeoutException || e is TimeoutException
-                  ? l.aiTimedOut
-                  : l.aiButtonNetworkError}',
+              : '⚠️ ${AiTaskService.messageFor(result.aiError, l)}',
         ),
       ),
     );

@@ -2657,6 +2657,24 @@ class AppLocalizationsTa extends AppLocalizations {
       'AI இந்தப் பயன்பாட்டைச் சரிபார்க்க முடியவில்லை. Firebase App Check இல் இந்தச் சாதனத்தைப் பதிவுசெய்யவும் அல்லது AI Logic க்கான App Check கட்டாயத்தை முடக்கவும்.';
 
   @override
+  String get aiQuotaReached =>
+      'AI பயன்பாட்டு வரம்பை எட்டிவிட்டது. பின்னர் மீண்டும் முயலவும்.';
+
+  @override
+  String get aiBusy =>
+      'AI இப்போது பிஸியாக உள்ளது. ஒரு நிமிடத்தில் மீண்டும் முயலவும்.';
+
+  @override
+  String aiAddDoneQuota(String name) {
+    return '“$name” AI இல்லாமல் சேர்க்கப்பட்டது (AI பயன்பாட்டு வரம்பு எட்டப்பட்டது)';
+  }
+
+  @override
+  String aiAddDoneBusy(String name) {
+    return '“$name” AI இல்லாமல் சேர்க்கப்பட்டது (AI பிஸியாக இருந்தது)';
+  }
+
+  @override
   String get aiTimedOut =>
       'AI பதிலளிக்க அதிக நேரம் எடுக்கிறது. மீண்டும் முயலவும்.';
 

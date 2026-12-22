@@ -2547,6 +2547,22 @@ class AppLocalizationsJa extends AppLocalizations {
       'AI がこのアプリを確認できませんでした。Firebase App Check にこの端末を登録するか、AI Logic の App Check の適用をオフにしてください。';
 
   @override
+  String get aiQuotaReached => 'AI の利用上限に達しました。しばらくしてからもう一度お試しください。';
+
+  @override
+  String get aiBusy => 'AI は現在混み合っています。1 分ほどしてからもう一度お試しください。';
+
+  @override
+  String aiAddDoneQuota(String name) {
+    return '「$name」を AI なしで追加しました（AI の利用上限に達しました）';
+  }
+
+  @override
+  String aiAddDoneBusy(String name) {
+    return '「$name」を AI なしで追加しました（AI が混み合っていました）';
+  }
+
+  @override
   String get aiTimedOut => 'AI の応答に時間がかかっています。もう一度お試しください。';
 
   @override
