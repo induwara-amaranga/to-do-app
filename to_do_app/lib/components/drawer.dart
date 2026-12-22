@@ -208,7 +208,7 @@ class _MyDrawerState extends State<MyDrawer> {
                     // Push Import Page and wait for result
                     final imported = await Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const ImportICSPage()),
+                      MaterialPageRoute(builder: (_) => ImportICSPage(db: widget.db)),
                     );
                     //comes to this line after pop
 

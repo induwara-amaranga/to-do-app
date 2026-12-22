@@ -10,7 +10,7 @@ import 'package:to_do_app/sync/sync_models.dart';
 /// Google Calendar adapter. The app's task id is stored in the event's
 /// private extended properties, so events are matched by identity, never
 /// by title.
-class GoogleRemote implements CalendarRemote {
+class GoogleRemote implements CalendarRemote, ImportableRemote {
   static const markerKey = 'todoAppId';
 
   @override
@@ -101,6 +101,89 @@ class GoogleRemote implements CalendarRemote {
   }
 
   // ─── Mapping ──────────────────────────────────────────────────────────
+
+  /// Series masters with their EXDATEs, plus the occurrences that were
+  /// cancelled (added to their master's removed dates) or moved (removed
+  /// from the master and listed as one-off events). Only events that end
+  /// today or later; a series counts until its last occurrence.
+  @override
+  Future<List<RemoteEvent>> listForImport(
+    String calendarId, {
+    DateTime? nowUtc,
+  }) async {
+    final nowWall = RepeatSeries.toWall(nowUtc ?? DateTime.now().toUtc());
+    final from = RepeatSeries.fromWall(
+      DateTime(nowWall.year, nowWall.month, nowWall.day),
+    );
+    final masters = <RemoteEvent>[];
+    final removed = <String, Set<String>>{};
+    final moved = <RemoteEvent>[];
+    String? page;
+    do {
+      final res = await _api.events.list(
+        calendarId,
+        // With both false, cancelled occurrences of a series still come back
+        // (status "cancelled"), which is how removed dates are found.
+        singleEvents: false,
+        showDeleted: false,
+        timeMin: from,
+        maxResults: 2500,
+        pageToken: page,
+      );
+      for (final e in res.items ?? const <gcal.Event>[]) {
+        final master = e.recurringEventId;
+        if (master != null) {
+          final original = _originalKey(e.originalStartTime);
+          if (original != null) {
+            (removed[master] ??= <String>{}).add(original);
+          }
+          if (e.status != 'cancelled') {
+            final r = _toRemote(e);
+            if (r != null) {
+              moved.add(RemoteEvent(
+                id: r.id,
+                fields: {...r.fields, 'rrule': '', 'exdates': ''},
+                todoAppId: r.todoAppId,
+              ));
+            }
+          }
+          continue;
+        }
+        if (e.status == 'cancelled') continue;
+        final r = _toRemote(e);
+        if (r != null) masters.add(r);
+      }
+      page = res.nextPageToken;
+    } while (page != null);
+
+    return [
+      for (final m in masters)
+        (m.fields['rrule'] as String? ?? '').isEmpty || removed[m.id] == null
+            ? m
+            : RemoteEvent(
+              id: m.id,
+              todoAppId: m.todoAppId,
+              fields: {
+                ...m.fields,
+                'exdates': joinKeys({
+                  ...splitKeys(m.fields['exdates'] as String?),
+                  ...removed[m.id]!,
+                }),
+              },
+            ),
+      ...moved,
+    ];
+  }
+
+  /// The local date key of an occurrence's original start.
+  static String? _originalKey(gcal.EventDateTime? t) {
+    if (t == null) return null;
+    if (t.dateTime != null) {
+      return dateKey(RepeatSeries.toWall(t.dateTime!.toUtc()));
+    }
+    final d = t.date;
+    return d == null ? null : dateKey(DateTime(d.year, d.month, d.day));
+  }
 
   static gcal.Event _toEvent(Fields f, String taskId) {
     final start = RepeatSeries.parseIsoMinute(f['start'] as String?)!;

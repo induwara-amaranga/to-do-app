@@ -184,13 +184,22 @@ class WidgetService {
     String title(DateTime d) => fmt('EEE, d MMM', d);
 
     final rows = <Map<String, dynamic>>[];
+    // Open tasks per day that "Show Priority Tasks Only" keeps off the
+    // widget, so it never says "All done!" while some are still open.
+    final hiddenOpen = <String, int>{};
     for (final day in days) {
       final dayRows =
           <({Map<String, dynamic> row, DateTime? sortAt, bool overdue})>[];
       for (final t in db.toDoList) {
-        if (s.widgetPriorityOnly && t.priority == 'Low') continue;
         final r = _rowFor(t, day, s, strings, (d) => fmt('d MMM', d));
-        if (r != null) dayRows.add(r);
+        if (r == null) continue;
+        if (s.widgetPriorityOnly && t.priority == 'Low') {
+          if (r.row['done'] != true) {
+            hiddenOpen.update(_dayKey(day), (n) => n + 1, ifAbsent: () => 1);
+          }
+          continue;
+        }
+        dayRows.add(r);
       }
       dayRows.sort((a, b) {
         // Open before done; overdue first; then by time; untimed last.
@@ -218,6 +227,7 @@ class WidgetService {
         'left': strings.widgetLeft('%d'),
         'empty': strings.widgetNothingDue,
         'allDone': strings.widgetAllDone,
+        'hiddenLow': strings.widgetHiddenLow('%d'),
         'addTask': strings.addTask,
         'aiAdd': strings.aiAddLabel,
         // Toasts of the invisible AI add screen (ClipboardAddActivity).
@@ -231,6 +241,7 @@ class WidgetService {
           {
             'key': _dayKey(d),
             'title': title(d),
+            'hiddenOpen': hiddenOpen[_dayKey(d)] ?? 0,
             'start': RepeatSeries.fromWall(d).millisecondsSinceEpoch,
             'end':
                 RepeatSeries.fromWall(

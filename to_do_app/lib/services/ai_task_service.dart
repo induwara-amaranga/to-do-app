@@ -169,6 +169,8 @@ Return the task as a JSON array with exactly one element.
           enumValues: ['minutes', 'hours', 'days', 'weeks', 'none'],
         ),
         'is_starred': Schema.boolean(),
+        // What kind of task it is; AI add titles the task by it.
+        'task_type': Schema.enumString(enumValues: taskTypes),
         'subtasks': Schema.array(
           items: Schema.object(
             properties: {
@@ -181,9 +183,21 @@ Return the task as a JSON array with exactly one element.
           ),
         ),
       },
-      optionalProperties: ['task_note', 'subtasks'],
+      optionalProperties: ['task_note', 'subtasks', 'task_type'],
     ),
   );
+
+  /// The kinds of task the AI can name in `task_type`.
+  static const taskTypes = [
+    'holiday',
+    'birthday',
+    'trip',
+    'meeting',
+    'assignment',
+    'time_with_close_ones',
+    'celebration',
+    'other',
+  ];
 
   /// Turns the model's text into `{success: true, tasks: [...]}`. Tolerates a
   /// Markdown code fence and a single object instead of an array.

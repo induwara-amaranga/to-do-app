@@ -10,6 +10,8 @@ import 'package:to_do_app/components/edit_subtask_dialog.dart';
 import 'package:to_do_app/components/form_controls.dart';
 import 'package:intl/intl.dart';
 import 'package:to_do_app/l10n/l10n.dart';
+import 'package:to_do_app/models/settings.dart';
+import 'package:to_do_app/services/clipboard_task.dart';
 import 'package:to_do_app/services/quick_add_parser.dart';
 import 'package:to_do_app/components/template_picker.dart';
 import 'package:to_do_app/models/task_template.dart';
@@ -305,70 +307,76 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
 
   // ── AI result → form fields ───────────────────────────────────────────────
 
-  void _applyAiResult(Map<String, dynamic> taskDetails) {
+  /// What the AI leaves out keeps the form's current values.
+  AppSettings _aiDefaults() => AppSettings(
+    defaultCategory: _selectedCategory,
+    reminderTime: reminderAmountController.text,
+    reminderType: _selectedRemainderType,
+  );
+
+  /// Fills the form from the AI button's result: the same clean task map
+  /// the "AI add" widget saves (stored UTC date and time, known category,
+  /// priority and repeat, subtasks as plain names).
+  void _applyAiResult(ClipboardTaskResult result) {
+    final d = result.details;
     setState(() {
-      final tasksDynamic = taskDetails['tasks'];
-      final tasks = (tasksDynamic is List) ? tasksDynamic : <dynamic>[];
+      taskNameController.text = d['taskName'] as String? ?? '';
+      final note = d['taskNote'] as String? ?? '';
+      if (note.isNotEmpty) taskNoteController.text = note;
 
-      if (tasks.isNotEmpty) {
-        final first = tasks[0] as Map<String, dynamic>? ?? {};
+      final date = d['dueDate'] as String?;
+      final time = d['dueTime'] as String?;
+      if (date != null && time != null) {
+        final local = DateTimeUtilsHelper.toLocalUsingTz(
+          DateTimeUtilsHelper.utcDatetimeFromStrings(date, time),
+        );
+        _selectedDueDate = DateTime(local.year, local.month, local.day);
+        // 23:59 is what "no time" is saved as.
+        _selectedDueTime =
+            local.hour == 23 && local.minute == 59
+                ? null
+                : DateTime(1970, 1, 1, local.hour, local.minute);
+      }
 
-        // Task name & note
-        taskNameController.text =
-            (first['task_name'] ?? first['taskName'])?.toString() ??
-            taskNameController.text;
-        taskNoteController.text =
-            (first['task_note'])?.toString() ?? taskNoteController.text;
+      _isStarred = d['isStarred'] == 'true' || _isStarred;
+      final category = d['taskCategory'] as String?;
+      if (category != null && widget.categoryTypes.contains(category)) {
+        _selectedCategory = category;
+      }
+      final priority = d['taskPriority'] as String?;
+      if (priority != null && widget.priorityTypes.contains(priority)) {
+        _selectedPriority = priority;
+      }
+      final rule = RRule.tryParse(d['rrule'] as String?);
+      final repeat = d['repeatType'] as String? ?? 'none';
+      if (rule != null &&
+          rule.toString() != RRule.fromRepeatType(rule.repeatType).toString()) {
+        _selectedRepeatType = _custom;
+        _customRrule = rule.toString();
+      } else if (widget.repeatTypes.contains(rule?.repeatType ?? repeat)) {
+        _selectedRepeatType = rule?.repeatType ?? repeat;
+        _customRrule = null;
+      }
 
-        // dueDate (accept String or DateTime)
-        final dueDateRaw = first['due_date'];
-        if (dueDateRaw != null) {
-          if (dueDateRaw is String) {
-            final parsed = DateTimeUtilsHelper.parseDate(dueDateRaw);
-            if (parsed != null) _selectedDueDate = parsed;
-          } else if (dueDateRaw is DateTime) {
-            _selectedDueDate = dueDateRaw;
-          }
-        }
+      final amount = d['remainderAmount'];
+      if (amount is int) reminderAmountController.text = amount.toString();
+      final reminderType = d['remainderType'] as String?;
+      if (reminderType != null && widget.remainderTypes.contains(reminderType)) {
+        _selectedRemainderType = reminderType;
+      }
 
-        // dueTime (accept String or DateTime)
-        final dueTimeRaw = first['due_time'];
-        if (dueTimeRaw != null) {
-          if (dueTimeRaw is String) {
-            final parsed = DateTimeUtilsHelper.parseTime(dueTimeRaw);
-            if (parsed != null) _selectedDueTime = parsed;
-          } else if (dueTimeRaw is DateTime) {
-            _selectedDueTime = dueTimeRaw;
-          }
-        }
-        // starred
-        _isStarred =
-            (first['isStarred'] == true) ||
-            (first['is_starred'] == true) ||
-            _isStarred;
-
-        // category, priority, repeatType
-        _selectedCategory = first['category']?.toString() ?? _selectedCategory;
-        _selectedPriority = first['priority']?.toString() ?? _selectedPriority;
-        _selectedRepeatType =
-            first['repeat_type']?.toString() ?? _selectedRepeatType;
-
-        // remainder amount & type
-        final remAmount = first['reminder_amount'];
-        if (remAmount != null) {
-          reminderAmountController.text = remAmount.toString();
-        }
-        _selectedRemainderType =
-            first['reminder_type']?.toString() ?? _selectedRemainderType;
-        for (var subTask in first['subtasks']) {
+      final subtasks = d['subTasks'];
+      if (subtasks is List) {
+        for (final s in subtasks.whereType<Map>()) {
           _addedSubtasks.add({
-            "name": subTask['name'],
-            "dueDate": DateTimeUtilsHelper.parseDate(subTask['due_date']),
-            "dueTime": DateTimeUtilsHelper.parseTime(subTask['due_time']),
-            "completed": false,
+            'name': s['name'].toString(),
+            'dueDate': null,
+            'dueTime': null,
+            'completed': false,
           });
         }
       }
+      _quickAdd = null;
     });
   }
 
@@ -492,9 +500,9 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                             color: cs.onSurface,
                           ),
                         ),
-                        if (_isNewTask &&
-                            widget.loadTemplates != null &&
-                            widget.loadTemplates!().isNotEmpty)
+                        // Always offered for a new task: with no templates
+                        // the picker explains how to save one.
+                        if (_isNewTask && widget.loadTemplates != null)
                           Center(
                             child: TextButton.icon(
                               key: const ValueKey('from_template'),
@@ -519,9 +527,9 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                             ),
                             const SizedBox(width: 10),
                             AiGenerationButton(
-                              context: context,
                               goal: taskNameController,
-                              timeframe: "tomorrow",
+                              categories: widget.categoryTypes,
+                              settings: _aiDefaults,
                               onResult: _applyAiResult,
                             ),
                           ],
@@ -853,6 +861,8 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
                 border: Border.all(color: colors.outline),
               ),
               child: TextField(
+                // A tap anywhere else (a chip, a button) hides the keyboard.
+                onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 controller: reminderAmountController,
@@ -1011,14 +1021,36 @@ class _CreateTaskSheetState extends State<CreateTaskSheet> {
     return '$dayText  ${TimeOfDay.fromDateTime(time).format(context)}';
   }
 
+  /// Back and taps close the keyboard before they close the sheet:
+  /// - back (including Android's predictive back gesture, which can reach
+  ///   the app while the keyboard is still up) only hides the keyboard;
+  /// - a tap on the sheet outside a field, chip or button hides it;
+  /// - a tap above the sheet hides it, and closes the sheet only when the
+  ///   keyboard is already down (so typed text isn't lost by accident).
   Widget makeDismissible({
     required Widget child,
     required BuildContext context,
-  }) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: () => Navigator.of(context).pop(),
-    child: GestureDetector(onTap: () {}, child: child),
-  );
+  }) {
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    void hideKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+    return PopScope(
+      canPop: !keyboardOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) hideKeyboard();
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (keyboardOpen) {
+            hideKeyboard();
+          } else {
+            Navigator.of(context).pop();
+          }
+        },
+        child: GestureDetector(onTap: hideKeyboard, child: child),
+      ),
+    );
+  }
 
   Future<void> _showAddSubTaskDialog(BuildContext context) async {
     await showDialog(
@@ -1144,6 +1176,8 @@ class _LabeledFieldState extends State<_LabeledField> {
             style: TextStyle(fontSize: 12, color: colors.muted),
           ),
           TextField(
+            // A tap anywhere else (a chip, a button) hides the keyboard.
+            onTapOutside: (_) => _focus.unfocus(),
             controller: widget.controller,
             focusNode: _focus,
             autofocus: widget.autofocus,

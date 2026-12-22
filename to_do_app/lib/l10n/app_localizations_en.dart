@@ -296,6 +296,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String widgetHiddenLow(String count) {
+    return '$count low-priority hidden';
+  }
+
+  @override
   String get widgetNothingDue => 'Nothing due today';
 
   @override
@@ -1311,7 +1316,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncOneWayIntro =>
-      'Copy tasks in one direction only. This is separate from Calendar Sync and works with any of your calendars except the ToDoList calendar.';
+      'Copy tasks in one direction only. This is separate from Calendar Sync and works with any of your calendars except the TodApp calendar.';
 
   @override
   String get syncOneWayUpTitle => 'App → calendar';
@@ -1473,7 +1478,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get syncStatusTwoWaySubtitle => 'Two-way sync · ToDoList calendar';
+  String get syncStatusTwoWaySubtitle => 'Two-way sync · TodApp calendar';
 
   @override
   String syncStatusSyncedSummary(int app, int calendars) {
@@ -1675,7 +1680,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncTasksToCalendarHelp =>
-      'A new calendar \"ToDoList\" is used for syncing. Only upcoming tasks are synced; past tasks are not.';
+      'A new calendar \"TodApp\" is used for syncing. Only upcoming tasks are synced; past tasks are not.';
 
   @override
   String get syncCalendarAccessBlockedTitle => 'Calendar Access Blocked';
@@ -2230,7 +2235,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taskEditNoTemplates =>
-      'No templates yet. Open the ⋮ menu of a task and choose “Save as template”.';
+      'No templates yet. Long-press a task and choose “Save as template”.';
 
   @override
   String get taskEditDeleteTemplate => 'Delete template';

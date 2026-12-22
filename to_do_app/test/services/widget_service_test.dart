@@ -140,6 +140,12 @@ void main() {
         'high',
         'done',
       ], reason: 'done last; low hidden');
+      expect(
+        (snap['days'] as List).first['hiddenOpen'],
+        1,
+        reason: 'the hidden open task is counted, so the widget never '
+            'says "All done!" while it is open',
+      );
       expect(rows(snap, '2026-12-18').first['time'], '14:00');
       expect(
         snap['maxRows'],

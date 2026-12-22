@@ -297,6 +297,11 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String widgetHiddenLow(String count) {
+    return '$count कम प्राथमिकता वाले छिपे';
+  }
+
+  @override
   String get widgetNothingDue => 'आज कुछ बाकी नहीं';
 
   @override
@@ -1308,7 +1313,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get syncOneWayIntro =>
-      'कार्यों को केवल एक दिशा में कॉपी करें। यह कैलेंडर सिंक से अलग है और ToDoList कैलेंडर को छोड़कर आपके किसी भी कैलेंडर के साथ काम करता है।';
+      'कार्यों को केवल एक दिशा में कॉपी करें। यह कैलेंडर सिंक से अलग है और TodApp कैलेंडर को छोड़कर आपके किसी भी कैलेंडर के साथ काम करता है।';
 
   @override
   String get syncOneWayUpTitle => 'ऐप → कैलेंडर';
@@ -1472,7 +1477,7 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get syncStatusTwoWaySubtitle => 'दोतरफ़ा सिंक · ToDoList कैलेंडर';
+  String get syncStatusTwoWaySubtitle => 'दोतरफ़ा सिंक · TodApp कैलेंडर';
 
   @override
   String syncStatusSyncedSummary(int app, int calendars) {
@@ -1668,7 +1673,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get syncTasksToCalendarHelp =>
-      'सिंक के लिए \"ToDoList\" नाम का नया कैलेंडर इस्तेमाल होता है। सिर्फ़ आने वाले कार्य सिंक होते हैं, पिछले नहीं।';
+      'सिंक के लिए \"TodApp\" नाम का नया कैलेंडर इस्तेमाल होता है। सिर्फ़ आने वाले कार्य सिंक होते हैं, पिछले नहीं।';
 
   @override
   String get syncCalendarAccessBlockedTitle => 'कैलेंडर एक्सेस ब्लॉक है';
@@ -2222,7 +2227,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get taskEditNoTemplates =>
-      'अभी कोई टेम्पलेट नहीं है। किसी कार्य का ⋮ मेनू खोलें और “टेम्पलेट के रूप में सेव करें” चुनें।';
+      'अभी कोई टेम्पलेट नहीं है। किसी कार्य को देर तक दबाएँ और “टेम्पलेट के रूप में सेव करें” चुनें।';
 
   @override
   String get taskEditDeleteTemplate => 'टेम्पलेट हटाएँ';

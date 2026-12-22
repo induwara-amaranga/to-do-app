@@ -17,7 +17,7 @@ import 'package:to_do_app/sync/sync_models.dart';
 /// most events). Removed occurrences are pushed (by deleting the instance)
 /// but Graph v1.0 does not report them back, so 'exdates' is left out of
 /// what this adapter reads.
-class OutlookRemote implements CalendarRemote {
+class OutlookRemote implements CalendarRemote, ImportableRemote {
   static const _graph = 'https://graph.microsoft.com/v1.0';
   static const markerPropId =
       'String {7c4f2a1e-9b3d-4e8a-a6f1-2d5c8b9e0f13} Name todoAppId';
@@ -165,6 +165,110 @@ class OutlookRemote implements CalendarRemote {
   }
 
   // ─── Mapping ──────────────────────────────────────────────────────────
+
+  /// How far ahead a series' occurrences are checked for cancelled and
+  /// moved ones (Graph v1.0 doesn't report them on the series itself).
+  static const importWindow = Duration(days: 366);
+
+  /// Series masters and single events; for each series, the occurrences of
+  /// the next [importWindow] are compared with what the rule produces: a
+  /// missing one was cancelled, a moved one ("exception") is removed from
+  /// the series and listed as a one-off event.
+  @override
+  Future<List<RemoteEvent>> listForImport(
+    String calendarId, {
+    DateTime? nowUtc,
+  }) async {
+    final filter = Uri.encodeQueryComponent("id eq '$markerPropId'");
+    var url =
+        '$_graph/me/calendars/$calendarId/events?\$top=100'
+        '&\$select=id,subject,body,start,end,recurrence,type,lastModifiedDateTime,isCancelled'
+        '&\$expand=singleValueExtendedProperties(\$filter=$filter)';
+    final events = <RemoteEvent>[];
+    while (true) {
+      final r = await http.get(Uri.parse(url), headers: _headers);
+      _check(r);
+      final data = jsonDecode(r.body) as Map<String, dynamic>;
+      for (final e in (data['value'] as List? ?? const [])) {
+        final m = e as Map<String, dynamic>;
+        final type = m['type'] as String?;
+        if (type == 'occurrence' || type == 'exception') continue;
+        if (m['isCancelled'] == true) continue;
+        final re = _toRemote(m);
+        if (re != null) events.add(re);
+      }
+      final next = data['@odata.nextLink'] as String?;
+      if (next == null) break;
+      url = next;
+    }
+
+    final nowWall = RepeatSeries.toWall(nowUtc ?? DateTime.now().toUtc());
+    final todayWall = DateTime(nowWall.year, nowWall.month, nowWall.day);
+    final fromUtc = RepeatSeries.fromWall(todayWall);
+    final toWall = todayWall.add(importWindow);
+    final toUtc = RepeatSeries.fromWall(toWall);
+    String iso(DateTime utc) => '${utc.toIso8601String().substring(0, 19)}Z';
+
+    final out = <RemoteEvent>[];
+    for (final ev in events) {
+      final rule = RRule.tryParse(ev.fields['rrule'] as String?);
+      final start = RepeatSeries.parseIsoMinute(ev.fields['start'] as String?);
+      if (rule == null || start == null) {
+        out.add(ev);
+        continue;
+      }
+      final present = <String>{};
+      final removed = <String>{};
+      var instancesUrl =
+          '$_graph/me/events/${ev.id}/instances'
+          '?startDateTime=${iso(fromUtc)}&endDateTime=${iso(toUtc)}'
+          '&\$top=100&\$select=id,subject,body,start,type,originalStart,isCancelled';
+      while (true) {
+        final r = await http.get(Uri.parse(instancesUrl), headers: _headers);
+        _check(r);
+        final data = jsonDecode(r.body) as Map<String, dynamic>;
+        for (final e in (data['value'] as List? ?? const [])) {
+          final m = e as Map<String, dynamic>;
+          final original =
+              DateTime.tryParse(m['originalStart'] as String? ?? '')?.toUtc() ??
+              _graphUtc((m['start'] as Map?)?['dateTime'] as String?);
+          if (original == null) continue;
+          final key = dateKey(RepeatSeries.toWall(original));
+          present.add(key);
+          if (m['type'] == 'exception') {
+            removed.add(key);
+            final moved = m['isCancelled'] == true ? null : _toRemote(m);
+            if (moved != null) {
+              out.add(RemoteEvent(
+                id: moved.id,
+                fields: {...moved.fields, 'rrule': '', 'exdates': ''},
+              ));
+            }
+          }
+        }
+        final next = data['@odata.nextLink'] as String?;
+        if (next == null) break;
+        instancesUrl = next;
+      }
+      for (final o in rule.occurrences(RepeatSeries.toWall(start), to: toWall)) {
+        if (o.isBefore(todayWall)) continue;
+        if (!present.contains(dateKey(o))) removed.add(dateKey(o));
+      }
+      out.add(RemoteEvent(
+        id: ev.id,
+        todoAppId: ev.todoAppId,
+        fields: {...ev.fields, 'exdates': joinKeys(removed)},
+      ));
+    }
+    return out;
+  }
+
+  /// "2026-12-05T06:30:00.0000000" (UTC, no suffix) → a UTC DateTime.
+  static DateTime? _graphUtc(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.length >= 19 ? raw.substring(0, 19) : raw;
+    return DateTime.tryParse('${trimmed}Z');
+  }
 
   static String _wallIso(DateTime wall) {
     String two(int v) => v.toString().padLeft(2, '0');

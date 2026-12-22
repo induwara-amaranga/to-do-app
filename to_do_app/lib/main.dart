@@ -197,7 +197,7 @@ void main() async {
     },
   );
 
-  // Git-style calendar sync: the app is the hub, each calendar's ToDoList
+  // Git-style calendar sync: the app is the hub, each calendar's TodApp
   // calendar a remote. Screens call requestSync() after edits.
   final engine = SyncSetup.createEngine(db)
     ..onHubChanged = dataProvider.markTasksChanged

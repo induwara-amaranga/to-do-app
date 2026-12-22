@@ -1,4 +1,5 @@
 import 'package:device_calendar/device_calendar.dart' as dc;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:to_do_app/sync/merge.dart';
 import 'package:to_do_app/sync/recurrence.dart';
@@ -12,7 +13,7 @@ import 'package:to_do_app/sync/sync_models.dart';
 /// space) and is stripped again when reading. The plugin only lists
 /// occurrences inside a window, so a series' start is reported as its
 /// earliest occurrence in that window ([RemoteEvent.approximateStart]).
-class LocalRemote implements CalendarRemote, WindowedRemote {
+class LocalRemote implements CalendarRemote, WindowedRemote, ImportableRemote {
   LocalRemote({dc.DeviceCalendarPlugin? plugin, this.mayAskPermission = true})
     : _plugin = plugin ?? dc.DeviceCalendarPlugin(shouldInitTimezone: false);
 
@@ -138,6 +139,114 @@ class LocalRemote implements CalendarRemote, WindowedRemote {
         false,
       );
     }
+  }
+
+  /// The occurrences from today to [_window] ahead, grouped back into their
+  /// series ([groupForImport]).
+  @override
+  Future<List<RemoteEvent>> listForImport(
+    String calendarId, {
+    DateTime? nowUtc,
+  }) async {
+    final nowWall = RepeatSeries.toWall(nowUtc ?? DateTime.now().toUtc());
+    final todayWall = DateTime(nowWall.year, nowWall.month, nowWall.day);
+    final endWall = todayWall.add(_window);
+    final res = await _plugin.retrieveEvents(
+      calendarId,
+      dc.RetrieveEventsParams(
+        startDate: RepeatSeries.fromWall(todayWall),
+        endDate: RepeatSeries.fromWall(endWall),
+      ),
+    );
+    if (!res.isSuccess) {
+      throw StateError('Could not read the calendar: ${res.errors.map((e) => e.errorMessage).join('; ')}');
+    }
+    return groupForImport(
+      res.data ?? const <dc.Event>[],
+      todayWall: todayWall,
+      endWall: endWall,
+    );
+  }
+
+  /// The Android calendar lists a series once per occurrence, all with the
+  /// series' event id, and cannot say which occurrences were cancelled. So
+  /// a series starts at its first occurrence in the window, and a date the
+  /// rule produces but that has no occurrence was cancelled (or moved: a
+  /// moved occurrence is an event of its own, imported as a one-off). A
+  /// COUNT becomes an UNTIL on the last occurrence, since the occurrences
+  /// before the window are unknown.
+  @visibleForTesting
+  static List<RemoteEvent> groupForImport(
+    List<dc.Event> occurrences, {
+    required DateTime todayWall,
+    required DateTime endWall,
+  }) {
+    final byId = <String, List<dc.Event>>{};
+    for (final e in occurrences) {
+      if (e.eventId == null || e.start == null) continue;
+      (byId[e.eventId!] ??= []).add(e);
+    }
+    final out = <RemoteEvent>[];
+    for (final list in byId.values) {
+      list.sort((a, b) => a.start!.compareTo(b.start!));
+      final first = list.first;
+      final (title, completed) = parseCalendarTitle(first.title);
+      var notes = first.description ?? '';
+      String? marker;
+      final m = _marker.firstMatch(notes);
+      if (m != null) {
+        marker = m.group(1);
+        notes = notes.substring(0, m.start);
+      }
+      final startUtc = _importStart(first);
+      var rule = _ruleFromDevice(first.recurrenceRule);
+      final exdates = <String>{};
+      if (rule != null) {
+        final present = {
+          for (final e in list) dateKey(RepeatSeries.toWall(_importStart(e))),
+        };
+        final lastWall = RepeatSeries.toWall(_importStart(list.last));
+        if (rule.count != null) {
+          rule = RRule(
+            rule.freq,
+            interval: rule.interval,
+            byDay: rule.byDay,
+            byMonthDay: rule.byMonthDay,
+            until: DateTime(lastWall.year, lastWall.month, lastWall.day),
+          );
+        }
+        for (final o in rule.occurrences(
+          RepeatSeries.toWall(startUtc),
+          to: endWall,
+        )) {
+          if (!present.contains(dateKey(o))) exdates.add(dateKey(o));
+        }
+      }
+      out.add(RemoteEvent(
+        id: first.eventId!,
+        todoAppId: EventMarker.decode(marker).taskId,
+        fields: {
+          'title': title,
+          'notes': notes.trim(),
+          'start': RepeatSeries.isoMinute(startUtc),
+          'rrule': normalizedRule(rule, startUtc),
+          'exdates': joinKeys(exdates),
+          'completed': completed,
+        },
+      ));
+    }
+    return out;
+  }
+
+  /// An occurrence's start as a UTC instant. All-day events are stored at
+  /// 00:00 UTC on their date; they start at 00:00 on that date in the
+  /// user's zone instead.
+  static DateTime _importStart(dc.Event e) {
+    final utc = e.start!.toUtc();
+    if (e.allDay == true) {
+      return RepeatSeries.fromWall(DateTime(utc.year, utc.month, utc.day));
+    }
+    return utc;
   }
 
   RemoteEvent _toRemote(dc.Event e) {

@@ -795,6 +795,8 @@ class _CalendarPageState extends State<CalendarPage> {
                           int.tryParse(db.settings.reminderTime) ?? 0,
                       initialRemainderType: db.settings.reminderTypeNormalized,
                       firstDayOfWeek: db.settings.firstDayOfWeek,
+                      loadTemplates: () => db.taskTemplates,
+                      onDeleteTemplate: db.removeTaskTemplate,
                     ),
               ),
           shape: RoundedRectangleBorder(

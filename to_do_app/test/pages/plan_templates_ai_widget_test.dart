@@ -247,7 +247,7 @@ void main() {
       expect((d['subTasks'] as List).map((s) => s['name']), ['Inbox zero', 'Plan week']);
     });
 
-    testWidgets('no template button when there are none', (t) async {
+    testWidgets('with no templates the button explains how to save one', (t) async {
       _phone(t);
       await t.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -267,7 +267,9 @@ void main() {
         ),
       ));
       await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('from_template')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('from_template')));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Long-press a task'), findsOneWidget);
     });
 
     testWidgets('a task is saved as a template from its menu', (t) async {

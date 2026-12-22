@@ -1,4 +1,6 @@
 import 'package:to_do_app/sync/sync_engine.dart';
+import 'package:to_do_app/services/calendar_import.dart';
+import 'package:to_do_app/sync/outlook_remote.dart';
 import 'package:flutter/material.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';
 import 'package:to_do_app/services/sync_problem.dart';
@@ -111,13 +113,19 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
     });
     try {
       final selectedImportCalendars = _getSelectedCalendars(importCalendars);
-      await OutlookCalendarService.createOrGetCalendar(calendars);
-
-      for (var cal in selectedImportCalendars) {
-        await OutlookCalendarService.importEventsToDB(cal["id"], widget.db);
-      }
+      final summary = await importFromCalendars(
+        widget.db,
+        OutlookRemote(),
+        source: 'outlook',
+        calendarIds: [
+          for (final cal in selectedImportCalendars) cal["id"] as String,
+        ],
+      );
       if (!mounted) return;
       context.read<CalendarSyncProvider>().notify();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.screensIcsImported(summary.created))),
+      );
     } catch (e) {
       await _report(e, retry: _importSelected);
     } finally {
@@ -133,7 +141,7 @@ class _OutlookCalendarSyncPageState extends State<OutlookCalendarSyncPage> {
       final selectedSyncCalendars = _getSelectedCalendars(syncCalendars);
 
       for (var cal in selectedSyncCalendars) {
-        // The ToDoList calendar holds the app's own tasks.
+        // The TodApp calendar holds the app's own tasks.
         if (cal["id"] == widget.db.syncToCalendars["outlook"]) continue;
         widget.db.viewOnlyCalendars["outlook"]!.add(cal["id"]!);
 

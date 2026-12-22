@@ -657,6 +657,12 @@ abstract class AppLocalizations {
   /// **'{count} left'**
   String widgetLeft(String count);
 
+  /// Today widget, when 'Show Priority Tasks Only' hides open low-priority tasks
+  ///
+  /// In en, this message translates to:
+  /// **'{count} low-priority hidden'**
+  String widgetHiddenLow(String count);
+
   /// No description provided for @widgetNothingDue.
   ///
   /// In en, this message translates to:
@@ -2268,7 +2274,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncOneWayIntro.
   ///
   /// In en, this message translates to:
-  /// **'Copy tasks in one direction only. This is separate from Calendar Sync and works with any of your calendars except the ToDoList calendar.'**
+  /// **'Copy tasks in one direction only. This is separate from Calendar Sync and works with any of your calendars except the TodApp calendar.'**
   String get syncOneWayIntro;
 
   /// No description provided for @syncOneWayUpTitle.
@@ -2520,7 +2526,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncStatusTwoWaySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Two-way sync · ToDoList calendar'**
+  /// **'Two-way sync · TodApp calendar'**
   String get syncStatusTwoWaySubtitle;
 
   /// No description provided for @syncStatusSyncedSummary.
@@ -2832,7 +2838,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncTasksToCalendarHelp.
   ///
   /// In en, this message translates to:
-  /// **'A new calendar \"ToDoList\" is used for syncing. Only upcoming tasks are synced; past tasks are not.'**
+  /// **'A new calendar \"TodApp\" is used for syncing. Only upcoming tasks are synced; past tasks are not.'**
   String get syncTasksToCalendarHelp;
 
   /// No description provided for @syncCalendarAccessBlockedTitle.
@@ -3621,7 +3627,7 @@ abstract class AppLocalizations {
   /// No description provided for @taskEditNoTemplates.
   ///
   /// In en, this message translates to:
-  /// **'No templates yet. Open the ⋮ menu of a task and choose “Save as template”.'**
+  /// **'No templates yet. Long-press a task and choose “Save as template”.'**
   String get taskEditNoTemplates;
 
   /// No description provided for @taskEditDeleteTemplate.

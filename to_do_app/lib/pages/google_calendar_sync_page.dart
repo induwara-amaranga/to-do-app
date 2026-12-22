@@ -1,4 +1,6 @@
 import 'package:to_do_app/sync/sync_engine.dart';
+import 'package:to_do_app/services/calendar_import.dart';
+import 'package:to_do_app/sync/google_remote.dart';
 import 'package:flutter/material.dart';
 import 'package:to_do_app/components/sync_problem_dialog.dart';
 import 'package:to_do_app/services/sync_problem.dart';
@@ -117,13 +119,17 @@ class _GoogleCalendarSyncPageState extends State<GoogleCalendarSyncPage> {
       final selectedImportCalendars = await _getSelectedCalendars(
         importCalendars,
       );
-      await GoogleCalendarService.createOrGetCalendar(calendars);
-
-      for (var cal in selectedImportCalendars) {
-        await GoogleCalendarService.importEventsToDB(cal.id!, widget.db);
-      }
+      final summary = await importFromCalendars(
+        widget.db,
+        GoogleRemote(),
+        source: 'google',
+        calendarIds: [for (final cal in selectedImportCalendars) cal.id!],
+      );
       if (!mounted) return;
       context.read<CalendarSyncProvider>().notify();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.screensIcsImported(summary.created))),
+      );
     } catch (e) {
       await _report(e, retry: _importSelected);
     } finally {
@@ -139,7 +145,7 @@ class _GoogleCalendarSyncPageState extends State<GoogleCalendarSyncPage> {
       final selectedSyncCalendars = await _getSelectedCalendars(syncCalendars);
 
       for (var cal in selectedSyncCalendars) {
-        // The ToDoList calendar holds the app's own tasks: showing it as
+        // The TodApp calendar holds the app's own tasks: showing it as
         // well would list every task twice.
         if (cal.id == widget.db.syncToCalendars["google"]) continue;
         widget.db.viewOnlyCalendars["google"]!.add(cal.id!);

@@ -25,7 +25,7 @@ class _CalendarChoice {
 
 /// One-way calendars: separate from two-way Calendar Sync. Each entry copies
 /// tasks in one direction only, to or from any calendar except the
-/// provider's ToDoList calendar.
+/// provider's TodApp calendar.
 class OneWayCalendarsPage extends StatefulWidget {
   final ToDoDataBase db;
   const OneWayCalendarsPage({super.key, required this.db});
@@ -135,7 +135,7 @@ class _OneWayCalendarsPageState extends State<OneWayCalendarsPage> {
     }
     if (calendars == null || !mounted) return;
 
-    // The ToDoList calendar belongs to two-way sync.
+    // The TodApp calendar belongs to two-way sync.
     final twoWay = db.syncToCalendars[provider]?.toString();
     final choices = calendars.where((c) => c.id != twoWay).toList();
     if (choices.isEmpty) {

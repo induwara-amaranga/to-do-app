@@ -70,7 +70,7 @@ enum OneWayDirection {
 }
 
 /// A calendar the user picked for one-way copying. This is separate from
-/// two-way sync (the ToDoList calendar): any other calendar of a provider
+/// two-way sync (the TodApp calendar): any other calendar of a provider
 /// can be used, and several per provider.
 class OneWayCalendar {
   final String remote; // google | outlook | local
@@ -254,6 +254,16 @@ abstract class WindowedRemote {
 }
 
 /// What every calendar adapter provides. The engine only talks to this.
+/// A calendar that can list its events for importing them as tasks
+/// (CalendarImport): each series once, with the occurrences that were
+/// cancelled or moved as removed dates, and moved occurrences as one-off
+/// events of their own. Only what is still ahead matters.
+abstract class ImportableRemote {
+  Future<void> prepare();
+
+  Future<List<RemoteEvent>> listForImport(String calendarId, {DateTime? nowUtc});
+}
+
 abstract class CalendarRemote {
   /// 'google', 'outlook' or 'local' — the key used in db.syncToCalendars.
   String get key;

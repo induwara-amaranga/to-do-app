@@ -1,145 +1,65 @@
-// lib/services/import_from_ics.dart
-
 import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
-import 'package:icalendar_parser/icalendar_parser.dart';
-import 'package:flutter/material.dart';
-import 'package:to_do_app/l10n/l10n.dart';
+import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/task.dart';
+import 'package:to_do_app/services/calendar_import.dart';
+import 'package:to_do_app/services/ics_reader.dart';
 import 'package:to_do_app/services/notification_service.dart';
-import 'package:to_do_app/utils/date_time_utils.dart';
-import 'package:uuid/uuid.dart';
-import '../data/database.dart';
+import 'package:to_do_app/sync/sync_models.dart';
 
+/// "Import (.ics)": reads a calendar export with [IcsReader] and adds its
+/// events through [CalendarImport], like importing from a calendar. Each
+/// event keeps its own repeat rule; the page's options (category, priority,
+/// reminder, star) apply to every task.
 class ImportFromIcsService {
-  static var uuid = Uuid();
-
-  /// Picks an .ics file and parses its events into a list of task maps.
-  static Future<List<Map<String, dynamic>>> pickAndParseICS() async {
+  /// Lets the user pick an .ics file and reads its events. Null when no file
+  /// was picked.
+  static Future<List<RemoteEvent>?> pickAndRead() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['ics'],
     );
-
-    if (result == null || result.files.single.path == null) return [];
-
-    final file = File(result.files.single.path!);
-    final content = await file.readAsString();
-    final calendar = ICalendar.fromString(content);
-    final events = calendar.data.where((e) => e['type'] == 'VEVENT').toList();
-
-    final parsed =
-        events.map((event) {
-          DateTime? startDate;
-          try {
-            startDate =
-                event['DTSTART'] != null
-                    ? DateTime.tryParse(
-                      event['DTSTART'] is Map
-                          ? event['DTSTART']['value'].dt ?? event['DTSTART'].dt
-                          : event['DTSTART'].dt,
-                    )
-                    : event['dtstart'] != null
-                    ? DateTime.tryParse(
-                      event['dstart'] is Map
-                          ? event['dtstart']['value'].dt ?? event['dtstart'].dt
-                          : event['dtstart'].dt,
-                    )
-                    : null;
-          } catch (_) {}
-
-          return {
-            'taskName':
-                event['SUMMARY'] ??
-                event['summary'] ??
-                AppStrings.current.screensIcsUntitledEvent,
-            'taskNote': event['DESCRIPTION'] ?? event['description'] ?? '',
-            'dueDate': startDate,
-            'dueTime': startDate,
-            // 'priority':
-            //     priority ?? event['PRIORITY'] ?? event['priority'] ?? 'Medium',
-            // 'category': category,
-            // 'repeat': repeat,
-            // 'remainderAmount': remainderAmount,
-            // 'remainderType': remainderType,
-            // 'isStarred': isStarred,
-            'id': uuid.v4(),
-          };
-        }).toList();
-
-    return parsed;
+    final path = result?.files.single.path;
+    if (path == null) return null;
+    return IcsReader.parse(await File(path).readAsString());
   }
 
-  /// Imports a list of parsed tasks into the local database.
-  static Future<void> importTasksToDB(
-    BuildContext context,
+  static Future<ImportSummary> importEvents(
     ToDoDataBase db,
-    List<Map<String, dynamic>> parsedTasks,
-    String priority,
-    String category,
-    String repeat,
-    int remainderAmount,
-    String remainderType,
-    bool isStarred,
-  ) async {
-    final firstNewIndex = db.toDoList.length;
-    for (final task in parsedTasks) {
-      // final combined = DateTimeUtilsHelper.combineDateAndTime(
-      //   task['dueDate'],
-
-      //   task['dueDate'],
-      // );
-      final utcTime = DateTimeUtilsHelper.toUtcUsingLocal(task["dueDate"]);
-
-      db.toDoList.add(
-        Task(
-          name: task['taskName'],
-          completed: false,
-          note: task['taskNote'],
-          dueDate: DateTimeUtilsHelper.formatDate(utcTime),
-          dueTime: DateTimeUtilsHelper.formatTime(utcTime),
-          category: category,
-          priority: priority,
-          repeatType: repeat,
-          reminderAmount: remainderAmount,
-          reminderType: remainderType,
-          isStarred: isStarred,
-          createdAt: DateTime.now().toString(),
-          id: task['id'],
-          subtasks: [],
-          source: "ICS",
-          completedAt: "none",
-          notificationIds: [],
-        ),
-      );
-      await NotificationService.scheduleInitialRemainderForTask(
-        task['id'],
-        context,
-        {
-          'taskName': task['taskName'],
-          'dueDate': DateTimeUtilsHelper.formatDate(utcTime), //utc time??
-          'dueTime': DateTimeUtilsHelper.formatTime(utcTime),
-          'remainderAmount': remainderAmount,
-          'remainderType': remainderType,
-          'taskPriority': priority,
-        },
-        db,
-        db.toDoList.length - 1,
-      );
+    List<RemoteEvent> events, {
+    required String priority,
+    required String category,
+    required int reminderAmount,
+    required String reminderType,
+    required bool isStarred,
+    Future<void> Function(Task task, ToDoDataBase db)? scheduleReminders,
+  }) async {
+    final summary = await CalendarImport.importEvents(
+      db,
+      events,
+      source: 'ics',
+      calendarId: 'ics',
+      customize: (t) {
+        t.priority = priority;
+        t.category = category;
+        t.isStarred = isStarred;
+        t.reminderAmount = reminderType == 'none' ? -1 : reminderAmount;
+        t.reminderType = reminderType;
+      },
+    );
+    if (reminderType != 'none') {
+      for (final t in summary.tasks) {
+        try {
+          await (scheduleReminders ?? NotificationService.scheduleTaskReminders)(
+            t,
+            db,
+          );
+        } catch (_) {
+          // No permission or no plugin: the task is saved either way.
+        }
+      }
     }
-
-    await db.saveTasksFrom(firstNewIndex);
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.screensIcsImported(parsedTasks.length),
-          ),
-          backgroundColor: Colors.green,
-        ),
-      );
-      Navigator.pop(context, true);
-    }
+    return summary;
   }
 }

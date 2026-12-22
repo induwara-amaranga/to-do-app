@@ -293,6 +293,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String widgetHiddenLow(String count) {
+    return '已隐藏 $count 项低优先级';
+  }
+
+  @override
   String get widgetNothingDue => '今天没有待办';
 
   @override
@@ -1256,7 +1261,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncStop => '停止';
 
   @override
-  String get syncOneWayIntro => '仅单向复制任务。此功能独立于日历同步，可用于除 ToDoList 日历以外的任何日历。';
+  String get syncOneWayIntro => '仅单向复制任务。此功能独立于日历同步，可用于除 TodApp 日历以外的任何日历。';
 
   @override
   String get syncOneWayUpTitle => '应用 → 日历';
@@ -1410,7 +1415,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get syncStatusTwoWaySubtitle => '双向同步 · ToDoList 日历';
+  String get syncStatusTwoWaySubtitle => '双向同步 · TodApp 日历';
 
   @override
   String syncStatusSyncedSummary(int app, int calendars) {
@@ -1599,7 +1604,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncTasksToCalendarHelp =>
-      '同步时会使用新日历“ToDoList”。只同步即将到来的任务，不同步过去的任务。';
+      '同步时会使用新日历“TodApp”。只同步即将到来的任务，不同步过去的任务。';
 
   @override
   String get syncCalendarAccessBlockedTitle => '日历访问已被阻止';
@@ -2128,7 +2133,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taskEditCreateFromTemplate => '从模板创建';
 
   @override
-  String get taskEditNoTemplates => '还没有模板。打开任务的 ⋮ 菜单并选择“保存为模板”。';
+  String get taskEditNoTemplates => '还没有模板。长按任务并选择“保存为模板”。';
 
   @override
   String get taskEditDeleteTemplate => '删除模板';

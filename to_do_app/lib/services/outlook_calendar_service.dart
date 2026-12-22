@@ -5,6 +5,7 @@ import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/services/outlook_sign.dart';
 import 'package:to_do_app/services/sync_problem.dart';
+import 'package:to_do_app/sync/sync_calendar_name.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 import 'dart:convert';
 
@@ -60,10 +61,9 @@ class OutlookCalendarService {
     //final calendars = await getAllCalendars();
 
     // 2️⃣ Check if "ToDoList" calendar already exists
-    final existing = calendars.firstWhere(
-      (c) => (c['name'] as String?)?.toLowerCase() == 'todolist',
-      orElse: () => {},
-    );
+    final existing =
+        SyncCalendarName.pick(calendars, (c) => c['name'] as String?) ??
+        <String, dynamic>{};
 
     if (existing.isNotEmpty) {
       return existing;
@@ -72,7 +72,7 @@ class OutlookCalendarService {
     // 3️⃣ Create a new calendar
     final url = Uri.parse("https://graph.microsoft.com/v1.0/me/calendars");
     final body = jsonEncode({
-      "name": "ToDoList",
+      "name": SyncCalendarName.name,
       "color": "auto", // optional, can choose any color
     });
 
@@ -254,121 +254,6 @@ class OutlookCalendarService {
     }
   }
 
-  /// 🔹 Import Outlook calendar events into local ToDo database
-  static Future<void> importEventsToDB(
-    String calendarId,
-    ToDoDataBase db,
-  ) async {
-    if (_accessToken == null) throw const NotSignedInException();
-
-    // Microsoft Graph endpoint
-    final url = Uri.parse(
-      "https://graph.microsoft.com/v1.0/me/calendars/$calendarId/events?\$top=500&\$select=id,subject,bodyPreview,start,end,recurrence,type,seriesMasterId",
-    );
-
-    final response = await http.get(
-      url,
-      headers: {
-        "Authorization": "Bearer $_accessToken",
-        "Prefer": 'outlook.timezone="UTC"',
-      },
-    );
-
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      throw ServiceHttpException(response.statusCode, response.body);
-    }
-    if (response.statusCode != 200) {
-      return;
-    }
-
-    final data = jsonDecode(response.body);
-    final events = List<Map<String, dynamic>>.from(data['value']);
-
-    // Pre-fetch recurrence for occurrence instances (recurrence is only on the master)
-    final Map<String, String> masterRepeatTypeCache = {};
-    for (final e in events) {
-      final masterId = e['seriesMasterId'] as String?;
-      if (masterId != null && !masterRepeatTypeCache.containsKey(masterId)) {
-        masterRepeatTypeCache[masterId] = await _fetchMasterRepeatType(
-          masterId,
-        );
-      }
-    }
-
-    for (final e in events) {
-      if (e['start'] == null) continue;
-
-      final startRaw = e['start']['dateTime'];
-      if (startRaw == null) continue;
-
-      // UTC wall time with no suffix: read it as UTC.
-      final start = _parseGraphUtc(startRaw as String?);
-      if (start == null) continue;
-      final dueDate = DateTimeUtilsHelper.formatDate(start);
-      final dueTime = DateTimeUtilsHelper.formatTime(start);
-
-      final eventId = e['id'] ?? _uuid.v4();
-
-      // Check if already exists in DB
-      final existingIndex = db.toDoList.indexWhere(
-        (t) =>
-            t.remoteEventIds[2] == eventId && t.localCalendarId == calendarId,
-      );
-
-      final repeatType =
-          e['recurrence'] != null
-              ? _repeatTypeFromRecurrence(
-                e['recurrence'] as Map<String, dynamic>?,
-              )
-              : masterRepeatTypeCache[e['seriesMasterId']] ?? 'none';
-
-      if (existingIndex != -1) {
-        // ✏️ Update existing record
-        final t = db.toDoList[existingIndex];
-        t.name = e['subject'] ?? AppStrings.current.syncUntitledEvent;
-        t.note = e['bodyPreview'] ?? '';
-        t.dueDate = dueDate;
-        t.dueTime = dueTime;
-        t.category = 'None';
-        t.priority = 'Low';
-        t.repeatType = repeatType;
-        t.reminderAmount = 10;
-        t.reminderType = 'none';
-        t.isStarred = false;
-        t.subtasks = [];
-        continue;
-      }
-
-      // ➕ Add new record
-      db.toDoList.add(
-        Task(
-          name: e['subject'] ?? AppStrings.current.syncUntitledEvent,
-          completed: false,
-          note: e['bodyPreview'] ?? '',
-          dueDate: dueDate,
-          dueTime: dueTime,
-          category: 'None',
-          priority: 'Low',
-          repeatType: repeatType,
-          reminderAmount: 10,
-          reminderType: 'none',
-          isStarred: false,
-          createdAt: DateTime.now().toUtc().toString(),
-          id: _uuid.v4(),
-          subtasks: [],
-          localCalendarId: calendarId,
-          localEventId: eventId,
-          remoteEventIds: ["", "", eventId],
-          source: "outlook",
-          completedAt: "none",
-          notificationIds: [],
-        ),
-      );
-    }
-
-    await db.saveToDoList();
-  }
-
   /// (Optional) Setter for access token from login
   static void setAccessToken(String token) {
     OutlookAuthService.accessToken = token;
@@ -419,7 +304,7 @@ class OutlookCalendarService {
   }
 
   /// Refreshes the cache of every view-only Outlook calendar (never the
-  /// ToDoList calendar, whose events are the app's own tasks). Everything is
+  /// TodApp calendar, whose events are the app's own tasks). Everything is
   /// fetched before the cache is replaced, so a failure keeps the old one.
   static Future<void> refreshViewOnlyCalendars(ToDoDataBase db) async {
     final syncCal = db.syncToCalendars["outlook"];
@@ -510,44 +395,6 @@ class OutlookCalendarService {
   }
 
 
-
-  static Future<String> _fetchMasterRepeatType(String masterId) async {
-    try {
-      final url = Uri.parse(
-        "https://graph.microsoft.com/v1.0/me/events/$masterId?\$select=recurrence",
-      );
-      final response = await http.get(
-        url,
-        headers: {"Authorization": "Bearer $_accessToken"},
-      );
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return _repeatTypeFromRecurrence(
-          data['recurrence'] as Map<String, dynamic>?,
-        );
-      }
-    } catch (_) {}
-    return 'none';
-  }
-
-  static String _repeatTypeFromRecurrence(Map<String, dynamic>? recurrence) {
-    if (recurrence == null) return 'none';
-    final type = recurrence['pattern']?['type'] as String?;
-    switch (type?.toLowerCase()) {
-      case 'daily':
-        return 'daily';
-      case 'weekly':
-        return 'weekly';
-      case 'absolutemonthly':
-      case 'relativemonthly':
-        return 'monthly';
-      case 'absoluteyearly':
-      case 'relativeyearly':
-        return 'yearly';
-      default:
-        return 'none';
-    }
-  }
 
   static Map<String, dynamic>? _buildRecurrenceRule(String? repeatType) {
     if (repeatType == null || repeatType == 'none' || repeatType == 'None') {

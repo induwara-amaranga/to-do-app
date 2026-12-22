@@ -106,6 +106,9 @@ class TodayWidgetProvider : HomeWidgetProvider() {
         val all = (0 until tasks.length()).map { tasks.getJSONObject(it) }
             .filter { it.optString("day") == dayKey }
         val open = all.count { !it.optBoolean("done") }
+        // Open low-priority tasks hidden by "Show Priority Tasks Only".
+        val hidden = day?.optInt("hiddenOpen", 0) ?: 0
+        val hiddenLabel = labels.optString("hiddenLow", "%d").replace("%d", hidden.toString())
         val shown = all.filter { snap.optBoolean("showCompleted") || !it.optBoolean("done") }
 
         // Size in dp (portrait: min width, max height).
@@ -127,6 +130,7 @@ class TodayWidgetProvider : HomeWidgetProvider() {
         v.setTextColor(R.id.title, text)
         v.setViewVisibility(R.id.title, if (minimal) View.GONE else View.VISIBLE)
         v.setTextViewText(R.id.count, when {
+            open == 0 && hidden > 0 -> hiddenLabel
             all.isEmpty() -> ""
             open == 0 -> labels.optString("allDone")
             else -> labels.optString("left", "%d").replace("%d", open.toString())
@@ -147,7 +151,11 @@ class TodayWidgetProvider : HomeWidgetProvider() {
         v.setViewVisibility(R.id.empty, if (empty) View.VISIBLE else View.GONE)
         v.setViewVisibility(R.id.rows, if (empty) View.GONE else View.VISIBLE)
         v.setTextViewText(R.id.empty,
-            if (all.isEmpty()) labels.optString("empty") else labels.optString("allDone"))
+            when {
+                open == 0 && hidden > 0 -> hiddenLabel
+                all.isEmpty() -> labels.optString("empty")
+                else -> labels.optString("allDone")
+            })
         v.setTextColor(R.id.empty, muted)
 
         val nameSize = if (expanded) 16f else 14f

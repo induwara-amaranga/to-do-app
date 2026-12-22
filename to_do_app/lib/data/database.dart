@@ -658,6 +658,24 @@ class ToDoDataBase {
     _saveStickyNotes(notes);
   }
 
+  // ─── Imported calendar events ────────────────────────────────────────
+
+  /// Events copied into the task list by "Import events" or an .ics file:
+  /// `source|calendarId|eventId` → the task made from it. Importing
+  /// again skips an event whose task still exists.
+  Map<String, String> get importedEvents {
+    final raw = _metaBox.get('importedEvents');
+    if (raw is! Map) return {};
+    return {
+      for (final e in raw.entries)
+        if (e.key is String && e.value is String)
+          e.key as String: e.value as String,
+    };
+  }
+
+  Future<void> saveImportedEvents(Map<String, String> events) =>
+      _metaBox.put('importedEvents', events);
+
   // ─── Reminders a sync moved ──────────────────────────────────────────
 
   /// Ids of tasks whose reminders a sync cancelled because a calendar moved

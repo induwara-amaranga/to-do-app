@@ -27,7 +27,7 @@ class SyncReport {
 }
 
 /// Git-style sync between the app (the hub, the one source of truth) and
-/// each calendar's ToDoList calendar (the remotes).
+/// each calendar's TodApp calendar (the remotes).
 ///
 /// Every run, for each linked calendar: FETCH its complete event list, MERGE
 /// each event with its task three ways (base / app / calendar, see
@@ -99,7 +99,7 @@ class SyncEngine {
   });
 
   /// One-way calendars whose provider has an adapter. A calendar that is
-  /// also the provider's two-way ToDoList calendar is skipped: two-way wins.
+  /// also the provider's two-way TodApp calendar is skipped: two-way wins.
   Iterable<OneWayCalendar> get activeOneWay => db.oneWayCalendars.where(
     (c) =>
         remotes.containsKey(c.remote) &&

@@ -295,6 +295,11 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String widgetHiddenLow(String count) {
+    return '優先度低 $count 件を非表示';
+  }
+
+  @override
   String get widgetNothingDue => '今日の予定はありません';
 
   @override
@@ -1265,7 +1270,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get syncOneWayIntro =>
-      'タスクを一方向にだけコピーします。カレンダー同期とは別の機能で、ToDoList カレンダー以外のどのカレンダーでも使えます。';
+      'タスクを一方向にだけコピーします。カレンダー同期とは別の機能で、TodApp カレンダー以外のどのカレンダーでも使えます。';
 
   @override
   String get syncOneWayUpTitle => 'アプリ → カレンダー';
@@ -1420,7 +1425,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get syncStatusTwoWaySubtitle => '双方向同期 · ToDoList カレンダー';
+  String get syncStatusTwoWaySubtitle => '双方向同期 · TodApp カレンダー';
 
   @override
   String syncStatusSyncedSummary(int app, int calendars) {
@@ -1613,7 +1618,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get syncTasksToCalendarHelp =>
-      '同期には新しいカレンダー「ToDoList」を使います。同期されるのは今後のタスクだけで、過去のタスクは同期されません。';
+      '同期には新しいカレンダー「TodApp」を使います。同期されるのは今後のタスクだけで、過去のタスクは同期されません。';
 
   @override
   String get syncCalendarAccessBlockedTitle => 'カレンダーへのアクセスがブロックされています';
@@ -2147,7 +2152,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get taskEditNoTemplates =>
-      'テンプレートはまだありません。タスクの ⋮ メニューを開き、「テンプレートとして保存」を選んでください。';
+      'テンプレートはまだありません。タスクを長押しして、「テンプレートとして保存」を選んでください。';
 
   @override
   String get taskEditDeleteTemplate => 'テンプレートを削除';

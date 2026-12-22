@@ -8,19 +8,26 @@ import 'package:to_do_app/components/app_toggle.dart';
 import 'package:to_do_app/components/form_controls.dart';
 import 'package:to_do_app/components/sync_page_widgets.dart';
 import 'package:to_do_app/l10n/l10n.dart';
+import 'package:to_do_app/models/settings.dart';
+import 'package:to_do_app/services/calendar_import.dart';
 import 'package:to_do_app/services/import_from_ics.dart';
+import 'package:to_do_app/sync/merge.dart';
+import 'package:to_do_app/sync/repeat_series.dart';
+import 'package:to_do_app/sync/sync_models.dart';
+import 'package:to_do_app/utils/date_time_utils.dart';
 import 'package:to_do_app/themes/app_colors.dart';
 import '../data/database.dart';
 
 class ImportICSPage extends StatefulWidget {
-  const ImportICSPage({super.key});
+  final ToDoDataBase db;
+
+  const ImportICSPage({super.key, required this.db});
 
   @override
   State<ImportICSPage> createState() => _ImportICSPageState();
 }
 
 class _ImportICSPageState extends State<ImportICSPage> {
-  List<String> repeatTypes = ["none", "daily", "weekly", "monthly", "yearly"];
   List<String> priorityTypes = ["Low", "Medium", "High"];
   List<String> remainderTypes = ["minutes", "hours", "days", "weeks", "none"];
   String _selectedPriority = "Low";
@@ -29,47 +36,64 @@ class _ImportICSPageState extends State<ImportICSPage> {
 
   String _selectedCategory = "None";
 
-  String _selectedRepeatType = "none";
-
   String _selectedRemainderType = "none";
 
   TextEditingController remainderAmountController = TextEditingController(
     text: "10",
   );
-  List<Map<String, dynamic>> _parsedTasks = [];
+  /// Every event read from the file.
+  List<RemoteEvent> _events = [];
+
+  /// What will be imported: events still ahead, each with its first date.
+  List<_Preview> _previews = [];
   bool _isLoading = false;
   bool _importFailed = false;
-  final db = ToDoDataBase();
+
+  ToDoDataBase get db => widget.db;
 
   Future<void> _handlePickAndParse() async {
     setState(() => _isLoading = true);
-    final parsed = await ImportFromIcsService.pickAndParseICS();
+    List<RemoteEvent>? events;
+    try {
+      events = await ImportFromIcsService.pickAndRead();
+    } catch (_) {
+      events = const [];
+    }
     if (!mounted) return;
+    if (events == null) {
+      setState(() => _isLoading = false); // no file picked
+      return;
+    }
+    final previews = <_Preview>[];
+    for (final e in events) {
+      final f = CalendarImport.forImport(e.fields);
+      final start = RepeatSeries.parseIsoMinute(f?['start'] as String?);
+      if (f == null || start == null) continue;
+      previews.add(_Preview(f, RepeatSeries.toWall(start)));
+    }
     setState(() {
-      _importFailed = parsed.isEmpty;
-      _parsedTasks = parsed;
+      _events = events!;
+      _previews = previews;
+      _importFailed = previews.isEmpty;
       _isLoading = false;
     });
   }
 
   Future<void> _handleImport() async {
-    await ImportFromIcsService.importTasksToDB(
-      context,
+    final summary = await ImportFromIcsService.importEvents(
       db,
-      _parsedTasks,
-      _selectedPriority,
-      _selectedCategory,
-      _selectedRepeatType,
-      int.tryParse(remainderAmountController.text) ?? 0,
-      _selectedRemainderType,
-      _isStarred,
+      _events,
+      priority: _selectedPriority,
+      category: _selectedCategory,
+      reminderAmount: int.tryParse(remainderAmountController.text) ?? 0,
+      reminderType: _selectedRemainderType,
+      isStarred: _isStarred,
     );
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    db.loadData();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.screensIcsImported(summary.created))),
+    );
+    Navigator.pop(context, summary.created > 0);
   }
 
   @override
@@ -102,7 +126,7 @@ class _ImportICSPageState extends State<ImportICSPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: syncAppBar(context, context.l10n.screensIcsTitle),
-      body: _parsedTasks.isEmpty ? _buildEmptyState() : _buildParsedState(),
+      body: _previews.isEmpty ? _buildEmptyState() : _buildParsedState(),
     );
   }
 
@@ -211,7 +235,7 @@ class _ImportICSPageState extends State<ImportICSPage> {
           children: [
             Expanded(
               child: Text(
-                context.l10n.screensIcsTasksFound(_parsedTasks.length),
+                context.l10n.screensIcsTasksFound(_previews.length),
                 style: bold(16),
               ),
             ),
@@ -253,8 +277,8 @@ class _ImportICSPageState extends State<ImportICSPage> {
         const SizedBox(height: 20),
 
         // Parsed tasks
-        for (final task in _parsedTasks) ...[
-          _ParsedTaskCard(task: task),
+        for (final p in _previews) ...[
+          _ParsedTaskCard(preview: p, settings: db.settings),
           const SizedBox(height: 8),
         ],
         const SizedBox(height: 12),
@@ -318,16 +342,6 @@ class _ImportICSPageState extends State<ImportICSPage> {
                         (v) => setState(() => _selectedRemainderType = v),
                   ),
                 ],
-              ),
-            ),
-            OptionRow(
-              icon: Icons.repeat,
-              label: context.l10n.screensIcsRepeat,
-              trailing: DropChip(
-                value: _selectedRepeatType,
-                options: repeatTypes,
-                labelOf: (v) => repeatTypeLabel(v, context.l10n),
-                onChanged: (v) => setState(() => _selectedRepeatType = v),
               ),
             ),
           ],
@@ -420,15 +434,38 @@ class _PillButton extends StatelessWidget {
   }
 }
 
-/// One parsed task: title, optional note and due date.
+/// An event from the file as it will be imported.
+class _Preview {
+  final Fields fields;
+
+  /// First date from today on (the next occurrence of a series).
+  final DateTime startWall;
+
+  const _Preview(this.fields, this.startWall);
+
+  String get title => (fields['title'] as String?) ?? '';
+  String get note => (fields['notes'] as String?) ?? '';
+  RRule? get rule => RRule.tryParse(fields['rrule'] as String?);
+}
+
+/// One event to import: title, optional note, first date and repeat rule.
 class _ParsedTaskCard extends StatelessWidget {
-  final Map<String, dynamic> task;
-  const _ParsedTaskCard({required this.task});
+  final _Preview preview;
+  final AppSettings settings;
+  const _ParsedTaskCard({required this.preview, required this.settings});
 
   @override
   Widget build(BuildContext context) {
     final muted = context.appColors.muted;
-    final note = (task['taskNote'] ?? '').toString();
+    final note = preview.note;
+    final rule = preview.rule;
+    final s = preview.startWall;
+    final allDay = s.hour == 0 && s.minute == 0;
+    final when =
+        allDay
+            ? DateTimeUtilsHelper.displayDateFriendly(s, settings)
+            : '${DateTimeUtilsHelper.displayDateFriendly(s, settings)} '
+                '${DateTimeUtilsHelper.displayTime(s, settings)}';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -440,7 +477,9 @@ class _ParsedTaskCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${task['taskName']}',
+            preview.title.isEmpty
+                ? context.l10n.screensIcsUntitledEvent
+                : preview.title,
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w500,
@@ -456,15 +495,30 @@ class _ParsedTaskCard extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: muted),
             ),
           ],
-          if (task['dueDate'] != null) ...[
-            const SizedBox(height: 5),
+          const SizedBox(height: 5),
+          Row(
+            children: [
+              Icon(Icons.calendar_today, size: 14, color: muted),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  context.l10n.screensIcsDue(when),
+                  style: TextStyle(fontSize: 13, color: muted),
+                ),
+              ),
+            ],
+          ),
+          if (rule != null) ...[
+            const SizedBox(height: 4),
             Row(
               children: [
-                Icon(Icons.calendar_today, size: 14, color: muted),
+                Icon(Icons.repeat, size: 14, color: muted),
                 const SizedBox(width: 6),
-                Text(
-                  context.l10n.screensIcsDue('${task['dueDate']}'),
-                  style: TextStyle(fontSize: 13, color: muted),
+                Flexible(
+                  child: Text(
+                    rule.describe(s, context.l10n),
+                    style: TextStyle(fontSize: 13, color: muted),
+                  ),
                 ),
               ],
             ),

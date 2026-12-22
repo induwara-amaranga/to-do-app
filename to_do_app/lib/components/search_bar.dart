@@ -55,14 +55,19 @@ class _SearchBarState extends State<SearchBar> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       height: 44,
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        // In dark mode the surface is the same near-black as the app bar the
+        // bar sits on, so it vanished: give it a raised fill and an outline.
+        color: dark ? const Color(0xFF2A2A2A) : scheme.surface,
         borderRadius: BorderRadius.circular(24),
+        border: dark ? Border.all(color: context.appColors.outline) : null,
       ),
       child: TextField(
-        style: const TextStyle(fontSize: 15),
+        style: TextStyle(fontSize: 15, color: scheme.onSurface),
         decoration: InputDecoration(
           hintText: context.l10n.taskListSearchHint,
           hintStyle: TextStyle(fontSize: 15, color: context.appColors.muted),

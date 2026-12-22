@@ -298,6 +298,11 @@ class AppLocalizationsSi extends AppLocalizations {
   }
 
   @override
+  String widgetHiddenLow(String count) {
+    return 'අඩු ප්‍රමුඛතා $count ක් සඟවා ඇත';
+  }
+
+  @override
   String get widgetNothingDue => 'අද කිසිවක් නැත';
 
   @override
@@ -1311,7 +1316,7 @@ class AppLocalizationsSi extends AppLocalizations {
 
   @override
   String get syncOneWayIntro =>
-      'කාර්යයන් එක් දිශාවකට පමණක් පිටපත් කරන්න. මෙය දින දර්ශනය සමමුහුර්ත කිරීමෙන් වෙනම වන අතර ToDoList දින දර්ශනය හැර ඔබේ ඕනෑම දින දර්ශනයක් සමඟ ක්‍රියා කරයි.';
+      'කාර්යයන් එක් දිශාවකට පමණක් පිටපත් කරන්න. මෙය දින දර්ශනය සමමුහුර්ත කිරීමෙන් වෙනම වන අතර TodApp දින දර්ශනය හැර ඔබේ ඕනෑම දින දර්ශනයක් සමඟ ක්‍රියා කරයි.';
 
   @override
   String get syncOneWayUpTitle => 'යෙදුම → දින දර්ශනය';
@@ -1476,7 +1481,7 @@ class AppLocalizationsSi extends AppLocalizations {
 
   @override
   String get syncStatusTwoWaySubtitle =>
-      'ද්වි-දිශා සමමුහුර්තය · ToDoList දින දර්ශනය';
+      'ද්වි-දිශා සමමුහුර්තය · TodApp දින දර්ශනය';
 
   @override
   String syncStatusSyncedSummary(int app, int calendars) {
@@ -1672,7 +1677,7 @@ class AppLocalizationsSi extends AppLocalizations {
 
   @override
   String get syncTasksToCalendarHelp =>
-      'සමමුහුර්තය සඳහා \"ToDoList\" නම් නව දින දර්ශනයක් භාවිතා වේ. ඉදිරි කාර්යයන් පමණක් සමමුහුර්ත වේ; පසුගිය කාර්යයන් නොවේ.';
+      'සමමුහුර්තය සඳහා \"TodApp\" නම් නව දින දර්ශනයක් භාවිතා වේ. ඉදිරි කාර්යයන් පමණක් සමමුහුර්ත වේ; පසුගිය කාර්යයන් නොවේ.';
 
   @override
   String get syncCalendarAccessBlockedTitle => 'දින දර්ශන ප්‍රවේශය අවහිර කර ඇත';
@@ -2226,7 +2231,7 @@ class AppLocalizationsSi extends AppLocalizations {
 
   @override
   String get taskEditNoTemplates =>
-      'තවම සැකිලි නැත. කාර්යයක ⋮ මෙනුව විවෘත කර “සැකිල්ලක් ලෙස සුරකින්න” තෝරන්න.';
+      'තවම සැකිලි නැත. කාර්යයක් දිගු වේලාවක් ඔබා “සැකිල්ලක් ලෙස සුරකින්න” තෝරන්න.';
 
   @override
   String get taskEditDeleteTemplate => 'සැකිල්ල මකන්න';

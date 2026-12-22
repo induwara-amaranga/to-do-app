@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:to_do_app/data/database.dart';
 import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/task.dart';
+import 'package:to_do_app/sync/sync_calendar_name.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 import 'package:uuid/uuid.dart';
 import 'package:to_do_app/l10n/l10n.dart';
@@ -147,79 +148,6 @@ class LocalCalendarService {
     if (result.isSuccess && result.data == true) {
     } else {}
   }
-
-  // static Future<void> importCalendarEventsToDB(
-  //   List<dynamic>? events,
-  //   ToDoDataBase db,
-  // ) async {
-  //   if (events == null || events.isEmpty) {
-  //     return;
-  //   }
-
-  //   int importedCount = 0;
-  //   for (final event in events) {
-  //     if (event.start == null) continue;
-
-  //     // Skip if this event already exists in toDoList
-  //     final exists = db.toDoList.any(
-  //       (task) =>
-  //           task.length > 15 && // ensure extended structure
-  //           task[14] == event.calendarId &&
-  //           task[15] == event.eventId,
-  //     );
-
-  //     if (exists) {
-  //       continue;
-  //     }
-
-  //     // Parse start time into date/time strings
-  //     final start = event.start!;
-  //     final parts = start.toIso8601String().split('T');
-  //     final dueDate = parts.first;
-  //     final dueTime = parts.length > 1 ? parts[1] : '00:00:00';
-
-  //     final taskDetails = {
-  //       'taskName': event.title ?? 'Untitled Event',
-  //       'taskNote': event.description ?? '',
-  //       'dueDate': dueDate,
-  //       'dueTime': dueTime,
-  //       'taskCategory': 'None',
-  //       'taskPriority': 'Low',
-  //       'repeatType': 'none',
-  //       'remainderAmount': 10,
-  //       'remainderType': 'none',
-  //       'isStarred': false,
-  //       'createdAt': DateTime.now().toIso8601String(),
-  //       'subTasks': [],
-  //       'calendarId': event.calendarId,
-  //       'eventId': event.eventId,
-  //     };
-
-  //     db.toDoList.add([
-  //       taskDetails['taskName'],
-  //       false,
-  //       taskDetails['taskNote'],
-  //       taskDetails['dueDate'],
-  //       taskDetails['dueTime'],
-  //       taskDetails['taskCategory'],
-  //       taskDetails['taskPriority'],
-  //       taskDetails['repeatType'],
-  //       taskDetails['remainderAmount'],
-  //       taskDetails['remainderType'],
-  //       taskDetails['isStarred'],
-  //       taskDetails['createdAt'],
-  //       uuid.v4(),
-  //       taskDetails['subTasks'],
-  //       taskDetails['calendarId'], // store calendar ID
-  //       taskDetails['eventId'],
-  //     ]);
-
-  //     importedCount++;
-  //   }
-
-  //   db.updateDataBase();
-  //   db.loadData();
-  // }
 
   static Future<void> importCalendarEventsToDB(
     List<dynamic>? events,
@@ -411,10 +339,8 @@ class LocalCalendarService {
     // Get existing calendars
 
     // Check for existing “ToDoList” calendar
-    final existing = calendars.firstWhere(
-      (cal) => cal.name?.toLowerCase() == 'todolist',
-      orElse: () => Calendar(id: ''),
-    );
+    final existing =
+        SyncCalendarName.pick(calendars, (cal) => cal.name) ?? Calendar(id: '');
 
     if (existing.id != null && existing.id!.isNotEmpty) {
       return existing; // Already exists
@@ -429,7 +355,7 @@ class LocalCalendarService {
     // );
 
     final createResult = await _deviceCalendarPlugin.createCalendar(
-      'ToDoList',
+      SyncCalendarName.name,
       calendarColor: Colors.red, // blue color
     );
     if (createResult.isSuccess && createResult.data != null) {
@@ -439,14 +365,14 @@ class LocalCalendarService {
       );
       return created;
     } else {
-      throw Exception("Failed to create ToDoList calendar");
+      throw Exception("Failed to create ${SyncCalendarName.name} calendar");
     }
   }
 
 
 
   /// Refreshes the cache of every view-only device calendar (never the
-  /// ToDoList calendar, whose events are the app's own tasks). Everything is
+  /// TodApp calendar, whose events are the app's own tasks). Everything is
   /// read before the cache is replaced.
   static Future<void> refreshViewOnlyCalendars(ToDoDataBase db) async {
     final syncCal = db.syncToCalendars["local"];
@@ -562,22 +488,6 @@ class LocalCalendarService {
     await db.saveLocalCalTasks();
   }
 
-  static String _repeatTypeFromRule(RecurrenceRule? rule) {
-    if (rule == null) return 'none';
-    switch (rule.recurrenceFrequency) {
-      case RecurrenceFrequency.Daily:
-        return 'daily';
-      case RecurrenceFrequency.Weekly:
-        return 'weekly';
-      case RecurrenceFrequency.Monthly:
-        return 'monthly';
-      case RecurrenceFrequency.Yearly:
-        return 'yearly';
-      default:
-        return 'none';
-    }
-  }
-
   static RecurrenceRule? _buildRecurrenceRule(String? repeatType) {
     if (repeatType == null || repeatType == 'none' || repeatType == 'None') {
       return null; // no repeat
@@ -598,6 +508,22 @@ class LocalCalendarService {
 
       default:
         return null;
+    }
+  }
+
+  static String _repeatTypeFromRule(RecurrenceRule? rule) {
+    if (rule == null) return 'none';
+    switch (rule.recurrenceFrequency) {
+      case RecurrenceFrequency.Daily:
+        return 'daily';
+      case RecurrenceFrequency.Weekly:
+        return 'weekly';
+      case RecurrenceFrequency.Monthly:
+        return 'monthly';
+      case RecurrenceFrequency.Yearly:
+        return 'yearly';
+      default:
+        return 'none';
     }
   }
 }

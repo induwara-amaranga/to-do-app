@@ -299,6 +299,11 @@ class AppLocalizationsTa extends AppLocalizations {
   }
 
   @override
+  String widgetHiddenLow(String count) {
+    return '$count குறைந்த முன்னுரிமை மறைக்கப்பட்டது';
+  }
+
+  @override
   String get widgetNothingDue => 'இன்று எதுவும் இல்லை';
 
   @override
@@ -1317,7 +1322,7 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get syncOneWayIntro =>
-      'பணிகளை ஒரே திசையில் மட்டும் நகலெடுக்கவும். இது நாட்காட்டி ஒத்திசைவிலிருந்து தனியானது, ToDoList நாட்காட்டியைத் தவிர உங்கள் எந்த நாட்காட்டியுடனும் வேலை செய்யும்.';
+      'பணிகளை ஒரே திசையில் மட்டும் நகலெடுக்கவும். இது நாட்காட்டி ஒத்திசைவிலிருந்து தனியானது, TodApp நாட்காட்டியைத் தவிர உங்கள் எந்த நாட்காட்டியுடனும் வேலை செய்யும்.';
 
   @override
   String get syncOneWayUpTitle => 'செயலி → நாட்காட்டி';
@@ -1483,8 +1488,7 @@ class AppLocalizationsTa extends AppLocalizations {
   }
 
   @override
-  String get syncStatusTwoWaySubtitle =>
-      'இருவழி ஒத்திசைவு · ToDoList நாட்காட்டி';
+  String get syncStatusTwoWaySubtitle => 'இருவழி ஒத்திசைவு · TodApp நாட்காட்டி';
 
   @override
   String syncStatusSyncedSummary(int app, int calendars) {
@@ -1681,7 +1685,7 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get syncTasksToCalendarHelp =>
-      'ஒத்திசைவுக்கு \"ToDoList\" என்ற புதிய நாட்காட்டி பயன்படுத்தப்படும். வரவிருக்கும் பணிகள் மட்டுமே ஒத்திசைக்கப்படும்; கடந்த பணிகள் அல்ல.';
+      'ஒத்திசைவுக்கு \"TodApp\" என்ற புதிய நாட்காட்டி பயன்படுத்தப்படும். வரவிருக்கும் பணிகள் மட்டுமே ஒத்திசைக்கப்படும்; கடந்த பணிகள் அல்ல.';
 
   @override
   String get syncCalendarAccessBlockedTitle =>
@@ -2240,7 +2244,7 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get taskEditNoTemplates =>
-      'இன்னும் வார்ப்புருக்கள் இல்லை. ஒரு பணியின் ⋮ மெனுவைத் திறந்து “வார்ப்புருவாகச் சேமி” என்பதைத் தேர்ந்தெடுக்கவும்.';
+      'இன்னும் வார்ப்புருக்கள் இல்லை. ஒரு பணியை நீண்ட நேரம் அழுத்தி “வார்ப்புருவாகச் சேமி” என்பதைத் தேர்ந்தெடுக்கவும்.';
 
   @override
   String get taskEditDeleteTemplate => 'வார்ப்புருவை நீக்கு';

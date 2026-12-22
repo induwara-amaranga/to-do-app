@@ -135,7 +135,7 @@ code in a given file already uses rather than "fixing" it in isolation.
 ### Calendar sync (git-style, `lib/sync/`)
 
 The app's task list is the hub (single source of truth); each provider's
-"ToDoList" calendar is a remote. `SyncEngine` (`lib/sync/sync_engine.dart`,
+"TodApp" calendar (`SyncCalendarName`; an existing legacy "ToDoList" calendar is reused) is a remote. `SyncEngine` (`lib/sync/sync_engine.dart`,
 installed in `main.dart`) runs fetch → three-way merge → push per remote:
 
 - `SyncLink` rows (Hive box `syncLinks`, `db.links`) map a task to its event
@@ -156,13 +156,13 @@ installed in `main.dart`) runs fetch → three-way merge → push per remote:
 - `Task.remoteEventIds` is legacy: only the v4 migration reads it.
 - The `*CalTasks` boxes now cache **view-only** calendars only
   (`refreshViewOnlyCalendars` in each `*_calendar_service.dart`); the
-  ToDoList calendar is never cached there, and `db.isForeignEvent` filters
+  TodApp calendar is never cached there, and `db.isForeignEvent` filters
   out any linked event, so a task is never shown twice.
 
 - **One-way calendars** (`db.oneWayCalendars`, `OneWayCalendar` in
   `sync_models.dart`, UI `pages/one_way_calendars_page.dart`, reached from
   Settings) are separate from two-way sync and use any calendar except the
-  ToDoList one. The same engine runs them: `_mirrorDown` (calendar → app,
+  TodApp one. The same engine runs them: `_mirrorDown` (calendar → app,
   never writes to the calendar) before the two-way rounds, `_mirrorUp` (app →
   calendar, overwrites calendar edits, touches only events carrying the app's
   marker) after. Their links use `remote = "<up|down>:<provider>:<calendarId>"`
@@ -232,6 +232,23 @@ task `todo.autoBackup`, every 6 h, uploads when 20 h have passed). Both
 background jobs share `_runWithBoxes`: a run that finds the app alive asks
 it to do the work (`'sync'` / `'backup'` commands), and a run that finds
 the other job alive skips. Never upload or overwrite live Hive files.
+
+### Importing events (calendar pages, .ics)
+
+"Import events" (Google / Outlook / device calendar pages) and "Import
+(.ics)" both go through `CalendarImport` (`services/calendar_import.dart`).
+Sources produce `RemoteEvent`s like two-way sync does, via
+`ImportableRemote.listForImport` (`sync_models.dart`, implemented by the
+three remotes) or `IcsReader` (`services/ics_reader.dart`): one event per
+series with its real RRULE and removed dates (Google: EXDATE plus cancelled
+occurrences; Outlook: instances of the next year compared with the rule;
+Android: occurrences in the window grouped by event id, missing dates
+removed, COUNT turned into UNTIL), and moved occurrences as one-off events.
+`CalendarImport.forImport` keeps only what is ahead and re-anchors a series
+at its next occurrence (COUNT reduced), so nothing shows as missed; tasks are
+made with `TaskFields.newTaskFrom`. `db.importedEvents`
+(`source|calendarId|eventId` → task id) makes re-imports skip events whose
+task still exists. The old per-provider `importEventsToDB` functions are gone.
 
 ### Recently deleted, export, app lock
 

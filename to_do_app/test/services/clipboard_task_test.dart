@@ -101,6 +101,60 @@ void main() {
     });
   });
 
+  group('task type', () {
+    test('the prompt asks for the type and type-styled titles', () async {
+      String? asked;
+      await ClipboardTask.build(
+        'Kasun birthday on Friday',
+        settings: settings,
+        categories: categories,
+        now: now,
+        generate: ({required goal, required timeframe}) async {
+          asked = goal;
+          return {
+            'success': true,
+            'tasks': [
+              {'task_name': "Kasun's birthday", 'task_type': 'birthday'},
+            ],
+          };
+        },
+      );
+      for (final type in AiTaskService.taskTypes) {
+        expect(asked, contains('- $type:'));
+      }
+      expect(asked, contains('Kasun birthday on Friday'));
+    });
+
+    test('keeps the type and files it under the matching category', () async {
+      final r = await ClipboardTask.build(
+        'Trip to Ella next weekend',
+        settings: settings,
+        categories: categories,
+        now: now,
+        generate: answering({
+          'task_name': 'Trip to Ella',
+          'task_type': 'trip',
+          'category': 'Travel', // not one of the user's categories
+        }),
+      );
+      expect(r.taskType, 'trip');
+      expect(r.details['taskName'], 'Trip to Ella');
+      expect(r.details['taskCategory'], 'Personal');
+    });
+
+    test('an unknown type is dropped', () async {
+      final r = await ClipboardTask.build(
+        'Something',
+        settings: settings,
+        categories: categories,
+        now: now,
+        generate: answering({'task_name': 'Something', 'task_type': 'chore'}),
+      );
+      expect(r.taskType, isNull);
+      expect(r.details['taskCategory'], settings.defaultCategory);
+    });
+  });
+
   group('without AI', () {
     test(
       'AI not set up: the local parser reads date, time and repeat',

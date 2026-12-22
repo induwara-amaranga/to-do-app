@@ -1,4 +1,6 @@
 import 'package:to_do_app/sync/sync_engine.dart';
+import 'package:to_do_app/services/calendar_import.dart';
+import 'package:to_do_app/sync/local_remote.dart';
 import 'package:device_calendar/device_calendar.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -90,22 +92,30 @@ class _LocalCalendarSyncPageState extends State<LocalCalendarSyncPage> {
     setState(() {
       isImportLoading = true;
     });
-    final selectedImportCalendars = await _getSelectedCalendars(
-      importCalendars,
-    );
-    await LocalCalendarService.createNewCalendar(calendars);
-
-    for (var cal in selectedImportCalendars) {
-      await LocalCalendarService.importCalendarEventsToDB(
-        await LocalCalendarService.getEvents(cal.id),
-        widget.db,
+    try {
+      final selectedImportCalendars = await _getSelectedCalendars(
+        importCalendars,
       );
+      final summary = await importFromCalendars(
+        widget.db,
+        LocalRemote(),
+        source: 'local',
+        calendarIds: [for (final cal in selectedImportCalendars) cal.id!],
+      );
+      if (!mounted) return;
+      context.read<CalendarSyncProvider>().notify();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.screensIcsImported(summary.created))),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.syncDeviceCalendarPermissionNeeded)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => isImportLoading = false);
     }
-    if (!mounted) return;
-    context.read<CalendarSyncProvider>().notify();
-    setState(() {
-      isImportLoading = false;
-    });
   }
 
   Future<void> _showViewOnly() async {
@@ -115,7 +125,7 @@ class _LocalCalendarSyncPageState extends State<LocalCalendarSyncPage> {
     final selectedSyncCalendars = await _getSelectedCalendars(syncCalendars);
 
     for (var cal in selectedSyncCalendars) {
-      // The ToDoList calendar holds the app's own tasks.
+      // The TodApp calendar holds the app's own tasks.
       if (cal.id == widget.db.syncToCalendars["local"]) continue;
       widget.db.viewOnlyCalendars["local"]!.add(cal.id!);
 

@@ -2064,7 +2064,7 @@ class _TaskPageState extends State<TaskPage>
     };
 
     syncProvider.startSync();
-    // 1. Two-way sync of the tasks with every linked ToDoList calendar.
+    // 1. Two-way sync of the tasks with every linked TodApp calendar.
     final report = await SyncEngine.syncNow();
     syncProvider.updateProgress(0.5);
     for (final e in report.errors.entries) {

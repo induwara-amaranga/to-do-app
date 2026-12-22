@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/calendar/v3.dart' as gcal;
 
 //import 'package:supabase_flutter/supabase_flutter.dart';
@@ -9,6 +8,7 @@ import 'package:to_do_app/models/calendar_event.dart';
 import 'package:to_do_app/models/task.dart';
 import 'package:to_do_app/services/google_sign.dart';
 import 'package:to_do_app/services/sync_problem.dart';
+import 'package:to_do_app/sync/sync_calendar_name.dart';
 import 'package:uuid/uuid.dart';
 import 'package:to_do_app/utils/date_time_utils.dart';
 import 'package:to_do_app/l10n/l10n.dart';
@@ -23,7 +23,6 @@ class GoogleCalendarService {
   static gcal.CalendarApi? get _calendarApi => GoogleAuthService.calendarApi;
   //static AuthClient? _client;
   static Map<String, String>? headers;
-  static GoogleSignInAccount? _account;
   static final storage = FlutterSecureStorage();
 
   static const webClientId =
@@ -290,69 +289,6 @@ class GoogleCalendarService {
     } catch (_) {}
   }
 
-  /// Import events from Google Calendar into google DB
-  static Future<void> importEventsToDB(
-    String calendarId,
-    ToDoDataBase db,
-  ) async {
-    _requireInit();
-    final events = await getEvents(calendarId);
-
-    for (final e in events) {
-      if (e.start?.dateTime == null) continue;
-
-      final start = e.start!.dateTime ?? e.start!.date?.toUtc();
-      final dueDate = start!.toIso8601String().split('T')[0];
-      final dueTime = start.toIso8601String().split('T')[1].split('.')[0];
-
-      final existingIndex = db.toDoList.indexWhere(
-        (t) => t.remoteEventIds[1] == e.id && t.localCalendarId == calendarId,
-      );
-      if (existingIndex != -1) {
-        final t = db.toDoList[existingIndex];
-        t.name = e.summary ?? AppStrings.current.syncUntitledEvent;
-        t.note = e.description ?? '';
-        t.dueDate = dueDate;
-        t.dueTime = dueTime;
-        t.category = 'None';
-        t.priority = 'Low';
-        t.repeatType = 'none';
-        t.reminderAmount = 10;
-        t.reminderType = 'none';
-        t.isStarred = false;
-        t.subtasks = [];
-        continue;
-      }
-
-      db.toDoList.add(
-        Task(
-          name: e.summary ?? AppStrings.current.syncUntitledEvent,
-          completed: false,
-          note: e.description ?? '',
-          dueDate: dueDate,
-          dueTime: dueTime,
-          category: 'None',
-          priority: 'Low',
-          repeatType: 'none',
-          reminderAmount: 10,
-          reminderType: 'none',
-          isStarred: false,
-          createdAt: DateTime.now().toUtc().toString(),
-          id: _uuid.v4(),
-          subtasks: [],
-          localCalendarId: calendarId,
-          localEventId: e.id ?? '',
-          remoteEventIds: ["", e.id, ""],
-          source: _account?.displayName ?? 'google',
-          completedAt: "none",
-          notificationIds: [],
-        ),
-      );
-    }
-
-    await db.saveToDoList();
-  }
-
   /// Import a list of view-only events into the google DB
   ///
   /// With [replace], the cached Google events are swapped for exactly [events]
@@ -496,10 +432,9 @@ class GoogleCalendarService {
       // final calendarList = await _calendarApi!.calendarList.list();
 
       // 2️⃣ Check if a calendar with the same name already exists
-      final existing = calendarList.firstWhere(
-        (c) => c.summary?.toLowerCase() == "ToDoList".toLowerCase(),
-        orElse: () => gcal.CalendarListEntry(),
-      );
+      final existing =
+          SyncCalendarName.pick(calendarList, (c) => c.summary) ??
+          gcal.CalendarListEntry();
       //existing=calendarFromListEntry
 
       if (existing.id != null) {
@@ -509,7 +444,7 @@ class GoogleCalendarService {
       // 3️⃣ If not found, create a new calendar
       final newCalendar =
           gcal.Calendar()
-            ..summary = "ToDoList"
+            ..summary = SyncCalendarName.name
             ..timeZone = 'UTC'; // adjust timezone if needed
 
       final createdCalendar = await _calendarApi!.calendars.insert(newCalendar);
@@ -540,7 +475,7 @@ class GoogleCalendarService {
 
 
 
-  /// Refreshes the cache of every view-only Google calendar. The ToDoList
+  /// Refreshes the cache of every view-only Google calendar. The TodApp
   /// calendar is not among them: its events are the app's own tasks, kept
   /// in step by the sync engine and never shown a second time. All fetches
   /// finish before the cache is replaced, so a failure keeps the old one.

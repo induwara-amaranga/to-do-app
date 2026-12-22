@@ -120,6 +120,15 @@
       }
     }
   },
+  "widgetHiddenLow": "{count} low-priority hidden",
+  "@widgetHiddenLow": {
+    "description": "Today widget, when 'Show Priority Tasks Only' hides open low-priority tasks",
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "widgetNothingDue": "Nothing due today",
   "widgetAllDone": "All done!",
   "widgetOverdue": "Overdue",
@@ -773,7 +782,7 @@
   "syncOneWayStopUpBody": "Tasks will no longer be copied to this calendar. Events already there are kept.",
   "syncOneWayStopDownBody": "Events from this calendar will no longer be copied into the app. Tasks already copied are kept.",
   "syncStop": "Stop",
-  "syncOneWayIntro": "Copy tasks in one direction only. This is separate from Calendar Sync and works with any of your calendars except the ToDoList calendar.",
+  "syncOneWayIntro": "Copy tasks in one direction only. This is separate from Calendar Sync and works with any of your calendars except the TodApp calendar.",
   "syncOneWayUpTitle": "App → calendar",
   "syncOneWayDownTitle": "Calendar → app",
   "syncOneWayUpSubtitle": "Every task is copied to the calendar. Changes made in the calendar are overwritten and never come back to the app. Your own events in that calendar are left alone.",
@@ -912,7 +921,7 @@
       }
     }
   },
-  "syncStatusTwoWaySubtitle": "Two-way sync · ToDoList calendar",
+  "syncStatusTwoWaySubtitle": "Two-way sync · TodApp calendar",
   "syncStatusSyncedSummary": "Synced. {app, plural, =1{1 change} other{{app} changes}} in the app, {calendars} in calendars.",
   "@syncStatusSyncedSummary": {
     "placeholders": {
@@ -1037,7 +1046,7 @@
     }
   },
   "syncTasksToCalendar": "Sync tasks to calendar",
-  "syncTasksToCalendarHelp": "A new calendar \"ToDoList\" is used for syncing. Only upcoming tasks are synced; past tasks are not.",
+  "syncTasksToCalendarHelp": "A new calendar \"TodApp\" is used for syncing. Only upcoming tasks are synced; past tasks are not.",
   "syncCalendarAccessBlockedTitle": "Calendar Access Blocked",
   "syncCalendarAccessBlockedBody": "Calendar access was denied. Please enable it in Settings to sync your tasks.",
   "syncNotNow": "Not Now",
@@ -1487,7 +1496,7 @@
     }
   },
   "taskEditCreateFromTemplate": "Create from template",
-  "taskEditNoTemplates": "No templates yet. Open the ⋮ menu of a task and choose “Save as template”.",
+  "taskEditNoTemplates": "No templates yet. Long-press a task and choose “Save as template”.",
   "taskEditDeleteTemplate": "Delete template",
   "taskEditDeleteRepeatingTask": "Delete repeating task",
   "taskEditEditRepeatingTask": "Edit repeating task",

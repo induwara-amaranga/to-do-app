@@ -18,7 +18,16 @@ class ClipboardTaskResult {
   /// Why AI wasn't used, for the confirmation message. Null with AI.
   final Object? aiError;
 
-  const ClipboardTaskResult(this.details, {required this.usedAi, this.aiError});
+  /// The kind of task the AI saw (one of [AiTaskService.taskTypes]); null
+  /// without AI.
+  final String? taskType;
+
+  const ClipboardTaskResult(
+    this.details, {
+    required this.usedAi,
+    this.aiError,
+    this.taskType,
+  });
 
   String get name => details['taskName'] as String;
 }
@@ -59,16 +68,16 @@ class ClipboardTask {
     try {
       final call = generate ?? AiTaskService.generateTasks;
       final answer = await call(
-        goal:
-            'Make one to-do task from this text the user copied. Keep the '
-            "user's wording for the title where it works. Text: $input",
+        goal: goalFor(input),
         timeframe: 'whatever the text says; if it gives no date, today',
       ).timeout(aiTimeout);
       final tasks = answer['tasks'];
       if (answer['success'] == true && tasks is List && tasks.isNotEmpty) {
         final first = tasks.first;
         if (first is Map) {
+          final type = first['task_type']?.toString();
           return ClipboardTaskResult(
+            taskType: AiTaskService.taskTypes.contains(type) ? type : null,
             fromAi(
               Map<String, dynamic>.from(first),
               fallbackName: input,
@@ -88,6 +97,47 @@ class ClipboardTask {
         aiError: e,
       );
     }
+  }
+
+  /// What the AI is asked: find the kind of task first, then title it the
+  /// way that kind is usually written.
+  static String goalFor(String input) => '''
+Make one to-do task from this text the user wrote or copied.
+First decide its task_type:
+- holiday: a public, religious or school holiday, or a day off
+- birthday: someone's birthday
+- trip: travel, a journey, a vacation or an outing to a place
+- meeting: a meeting, call, interview or appointment with someone
+- assignment: homework, coursework, a project, report or exam to prepare
+- time_with_close_ones: time with family, friends or a partner (dinner, visit, movie, call home)
+- celebration: a party, wedding, anniversary, graduation or other celebration
+- other: anything else
+Then write task_name in the style of that type, short and natural, using the real names, places and subjects from the text (never placeholders):
+- holiday: the holiday's name, e.g. "Poya Day holiday", "Christmas Day"
+- birthday: "<Name>'s birthday", e.g. "Amma's birthday"; add "Buy gift" style steps as subtasks only if the text asks
+- trip: "Trip to <place>", e.g. "Trip to Ella"
+- meeting: "Meeting with <who>" or "<Topic> meeting", e.g. "Meeting with Dr. Perera", "Project kickoff meeting"
+- assignment: "<Subject> assignment: <what>", e.g. "Physics assignment: lab report"
+- time_with_close_ones: "<Activity> with <who>", e.g. "Dinner with family", "Movie night with Kasun"
+- celebration: "<Whose> <occasion>", e.g. "Nimal's wedding", "Mom and Dad's anniversary"
+- other: a short action, e.g. "Pay electricity bill"
+Birthdays, anniversaries and fixed-date holidays repeat yearly unless the text says otherwise.
+Use category Work for meetings, Study for assignments and Personal for the other types (when those fit).
+Text: $input''';
+
+  /// Category for a [type] the AI named, when it gave no usable category.
+  static String? categoryForType(String? type, List<String> categories) {
+    final want = switch (type) {
+      'meeting' => 'Work',
+      'assignment' => 'Study',
+      'holiday' ||
+      'birthday' ||
+      'trip' ||
+      'time_with_close_ones' ||
+      'celebration' => 'Personal',
+      _ => null,
+    };
+    return want != null && categories.contains(want) ? want : null;
   }
 
   /// A task from the AI's answer (`tasks[0]` of [AiTaskService]). Values the
@@ -115,7 +165,10 @@ class ClipboardTask {
       date: date ?? _defaultDay(settings, now),
       time: time,
       category:
-          categories.contains(category) ? category! : settings.defaultCategory,
+          categories.contains(category)
+              ? category!
+              : categoryForType(ai['task_type']?.toString(), categories) ??
+                  settings.defaultCategory,
       priority: _priorities.contains(priority) ? priority! : 'Low',
       repeatType: _repeats.contains(repeat) ? repeat! : 'none',
       reminderAmount:

@@ -298,6 +298,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String widgetHiddenLow(String count) {
+    return '$count de prioridad baja ocultas';
+  }
+
+  @override
   String get widgetNothingDue => 'Nada pendiente hoy';
 
   @override
@@ -1334,7 +1339,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get syncOneWayIntro =>
-      'Copia tareas en una sola dirección. Es independiente de Sincronizar calendario y funciona con cualquiera de tus calendarios excepto el calendario ToDoList.';
+      'Copia tareas en una sola dirección. Es independiente de Sincronizar calendario y funciona con cualquiera de tus calendarios excepto el calendario TodApp.';
 
   @override
   String get syncOneWayUpTitle => 'App → calendario';
@@ -1499,7 +1504,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get syncStatusTwoWaySubtitle =>
-      'Sincronización bidireccional · calendario ToDoList';
+      'Sincronización bidireccional · calendario TodApp';
 
   @override
   String syncStatusSyncedSummary(int app, int calendars) {
@@ -1702,7 +1707,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get syncTasksToCalendarHelp =>
-      'Se usa un calendario nuevo, \"ToDoList\", para sincronizar. Solo se sincronizan las tareas próximas, no las pasadas.';
+      'Se usa un calendario nuevo, \"TodApp\", para sincronizar. Solo se sincronizan las tareas próximas, no las pasadas.';
 
   @override
   String get syncCalendarAccessBlockedTitle => 'Acceso al calendario bloqueado';
@@ -2260,7 +2265,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get taskEditNoTemplates =>
-      'Aún no hay plantillas. Abre el menú ⋮ de una tarea y elige “Guardar como plantilla”.';
+      'Aún no hay plantillas. Mantén pulsada una tarea y elige “Guardar como plantilla”.';
 
   @override
   String get taskEditDeleteTemplate => 'Eliminar plantilla';
