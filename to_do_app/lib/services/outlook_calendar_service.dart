@@ -60,7 +60,7 @@ class OutlookCalendarService {
     // 1️⃣ Fetch all calendars
     //final calendars = await getAllCalendars();
 
-    // 2️⃣ Check if "ToDoList" calendar already exists
+    // 2️⃣ Check if the TodApp calendar already exists
     final existing =
         SyncCalendarName.pick(calendars, (c) => c['name'] as String?) ??
         <String, dynamic>{};

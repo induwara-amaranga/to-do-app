@@ -338,9 +338,10 @@ class LocalCalendarService {
   static Future<Calendar> createNewCalendar(List<Calendar> calendars) async {
     // Get existing calendars
 
-    // Check for existing “ToDoList” calendar
+    // Check for an existing TodApp calendar
     final existing =
-        SyncCalendarName.pick(calendars, (cal) => cal.name) ?? Calendar(id: '');
+        SyncCalendarName.pick(calendars, (cal) => cal.name) ??
+        Calendar(id: '');
 
     if (existing.id != null && existing.id!.isNotEmpty) {
       return existing; // Already exists

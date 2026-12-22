@@ -4,15 +4,15 @@ import 'package:to_do_app/sync/sync_calendar_name.dart';
 void main() {
   String? id(String s) => s;
 
-  test('prefers a TodApp calendar over a legacy ToDoList one', () {
+  test('picks the TodApp calendar, ignoring case', () {
     expect(SyncCalendarName.pick(['Work', 'ToDoList', 'todapp'], id), 'todapp');
   });
 
-  test('reuses a legacy ToDoList calendar when there is no TodApp one', () {
-    expect(SyncCalendarName.pick(['Work', 'todolist'], id), 'todolist');
+  test('never reuses a legacy ToDoList calendar', () {
+    expect(SyncCalendarName.pick(['Work', 'ToDoList'], id), isNull);
   });
 
-  test('null when neither exists', () {
+  test('null when there is no TodApp calendar, so one is created', () {
     expect(SyncCalendarName.pick(['Work', 'Home'], id), isNull);
   });
 }
